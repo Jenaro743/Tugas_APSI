@@ -3,29 +3,7 @@
 @section('title', 'Struk '.$order->number)
 
 @section('content')
-@if($printMode)
-    <style>
-        @media print {
-            .navbar, .footer, .receipt-actions { display: none !important; }
-            body, .receipt-card { background: #fff !important; }
-            .receipt-card, .receipt-card * { color: #111 !important; }
-            .receipt-card { border: 0 !important; box-shadow: none !important; }
-            .receipt-card .table,
-            .receipt-card .table th,
-            .receipt-card .table td { background: #fff !important; color: #111 !important; border-color: #adb5bd !important; }
-        }
-    </style>
-@else
-    <style>
-        .print-restricted-notice { display: none; }
-        @media print {
-            .receipt-view-only { display: none !important; }
-            .print-restricted-notice { display: block !important; }
-        }
-    </style>
-@endif
-
-<div class="row justify-content-center {{ $printMode ? 'receipt-printable' : 'receipt-view-only' }}">
+<div class="row justify-content-center">
     <div class="col-md-8">
         <div class="card receipt-card rounded-4 p-4 p-md-5">
             <div class="d-flex justify-content-between">
@@ -76,53 +54,43 @@
                 </div>
             </div>
             <div class="d-flex gap-2 mt-4 receipt-actions">
-                @if($printMode)
-                    <button onclick="window.print()" class="btn btn-success">Cetak struk</button>
-                    @if($order->payment_status === 'Lunas')
-                        <button type="button" class="btn btn-outline-light" id="download-receipt">Download JPG</button>
-                    @endif
+                <button type="button" class="btn btn-success" id="download-receipt">Download Struk</button>
+                @if(auth()->user()->role === 'admin')
                     <a href="{{ route('dashboard') }}" class="btn btn-outline-light">Kembali ke dashboard</a>
                 @else
                     <a href="{{ route('home') }}" class="btn btn-outline-light">Kembali ke katalog</a>
-                    @if($order->payment_status === 'Lunas')
-                        <button type="button" class="btn btn-success" id="download-receipt">Download JPG</button>
-                    @endif
                 @endif
             </div>
         </div>
     </div>
 </div>
-@unless($printMode)
-    <p class="print-restricted-notice">Struk hanya dapat dicetak oleh admin setelah pembayaran lunas.</p>
-@endunless
-@if($order->payment_status === 'Lunas')
-    @php
-        $receiptImageData = [
-            'number' => $order->number,
-            'customer' => $order->customer_name,
-            'whatsapp' => $order->whatsapp,
-            'date' => $order->created_at->format('d/m/Y H:i'),
-            'address' => $order->delivery_address ?: '-',
-            'delivery' => $order->delivery_at ? $order->delivery_at->format('d/m/Y').' · '.$order->delivery_time_range : '-',
-            'method' => $order->payment_method,
-            'paymentStatus' => $order->payment_status,
-            'status' => $order->status,
-            'items' => $order->items->map(static fn ($item) => [
-                'name' => $item->product_name,
-                'platform' => $item->platform,
-                'quantity' => $item->quantity,
-                'price' => 'Rp '.number_format($item->unit_price, 0, ',', '.'),
-                'subtotal' => 'Rp '.number_format($item->subtotal, 0, ',', '.'),
-            ])->values()->all(),
-            'total' => 'Rp '.number_format($order->total, 0, ',', '.'),
-        ];
-    @endphp
-    <script>
-        (() => {
-            const button = document.getElementById('download-receipt');
-            if (!button) return;
+@php
+    $receiptImageData = [
+        'number' => $order->number,
+        'customer' => $order->customer_name,
+        'whatsapp' => $order->whatsapp,
+        'date' => $order->created_at->format('d/m/Y H:i'),
+        'address' => $order->delivery_address ?: '-',
+        'delivery' => $order->delivery_at ? $order->delivery_at->format('d/m/Y').' · '.$order->delivery_time_range : '-',
+        'method' => $order->payment_method,
+        'paymentStatus' => $order->payment_status,
+        'status' => $order->status,
+        'items' => $order->items->map(static fn ($item) => [
+            'name' => $item->product_name,
+            'platform' => $item->platform,
+            'quantity' => $item->quantity,
+            'price' => 'Rp '.number_format($item->unit_price, 0, ',', '.'),
+            'subtotal' => 'Rp '.number_format($item->subtotal, 0, ',', '.'),
+        ])->values()->all(),
+        'total' => 'Rp '.number_format($order->total, 0, ',', '.'),
+    ];
+@endphp
+<script>
+    (() => {
+        const button = document.getElementById('download-receipt');
+        if (!button) return;
 
-            const data = @json($receiptImageData);
+        const data = @json($receiptImageData);
             const width = 1200;
             const padding = 64;
             const contentWidth = width - padding * 2;
@@ -197,7 +165,7 @@
 
             button.addEventListener('click', () => {
                 button.disabled = true;
-                button.textContent = 'Menyiapkan JPG...';
+                button.textContent = 'Menyiapkan struk...';
 
                 try {
                     const canvas = document.createElement('canvas');
@@ -286,7 +254,7 @@
 
                     canvas.toBlob((blob) => {
                         button.disabled = false;
-                        button.textContent = 'Download JPG';
+                        button.textContent = 'Download Struk';
                         if (!blob) {
                             alert('Gambar struk gagal dibuat. Silakan coba lagi.');
                             return;
@@ -305,11 +273,10 @@
                     }, 'image/jpeg', 0.95);
                 } catch (error) {
                     button.disabled = false;
-                    button.textContent = 'Download JPG';
-                    alert(`Gambar struk gagal dibuat: ${error.message}`);
+                    button.textContent = 'Download Struk';
+                    alert(`Struk gagal dibuat: ${error.message}`);
                 }
             });
-        })();
-    </script>
-@endif
+    })();
+</script>
 @endsection

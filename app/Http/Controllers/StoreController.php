@@ -199,7 +199,7 @@ class StoreController extends Controller
     $total+=$sub;
     $items[]=[$p,$qty,$sub];
    }
-   $o=Order::create(['number'=>'RX-'.now()->format('ymd').'-'.strtoupper(substr(bin2hex(random_bytes(4)),0,6)),'customer_name'=>$d['customer_name'],'whatsapp'=>$d['whatsapp'],'delivery_address'=>$d['delivery_address'],'delivery_at'=>$deliveryAt,'total'=>$total,'payment_method'=>$d['payment_method'],'payment_status'=>'Belum Dibayar','status'=>'Menunggu','user_id'=>Auth::id()]);
+   $o=Order::create(['number'=>'RX-'.now()->format('ymd').'-'.strtoupper(substr(bin2hex(random_bytes(4)),0,6)),'customer_name'=>$d['customer_name'],'whatsapp'=>$d['whatsapp'],'delivery_address'=>$d['delivery_address'],'delivery_at'=>$deliveryAt,'total'=>$total,'payment_method'=>$d['payment_method'],'payment_status'=>$d['payment_method']==='QRIS (DEMO)'?'Lunas':'Belum Dibayar','status'=>'Menunggu','user_id'=>Auth::id()]);
    foreach($items as [$p,$qty,$sub]){
     $unitPrice=$p->platform==='Jasa'?0:$p->price;
     OrderItem::create(['order_id'=>$o->id,'product_id'=>$p->id,'product_name'=>$p->name,'platform'=>$p->platform,'quantity'=>$qty,'unit_price'=>$unitPrice,'subtotal'=>$sub]);
@@ -208,7 +208,7 @@ class StoreController extends Controller
   });
   $r->session()->forget('cart');
   if($d['payment_method']==='COD')return redirect()->route('customer.orders')->with('ok','Pesanan dibuat. Pembayaran dilakukan saat barang diterima.');
-  return redirect()->route('payment',$order);
+  return redirect()->route('receipt',$order)->with('ok','Pembayaran QRIS berhasil. Pesanan Anda sudah lunas.');
  }
  public function payment(Order $order){
   abort_unless($order->user_id===Auth::id()&&$order->payment_method==='QRIS (DEMO)',403);
@@ -219,7 +219,7 @@ class StoreController extends Controller
  public function receipt(Order $order){
   if(Auth::user()->role==='customer'){
    abort_unless($order->user_id===Auth::id(),403);
-   if($order->payment_status!=='Lunas'){
+   if($order->payment_status!=='Lunas'&&$order->payment_method!=='COD'){
     if($order->payment_method==='QRIS (DEMO)')return redirect()->route('payment',$order);
     return redirect()->route('customer.orders');
    }
@@ -227,9 +227,8 @@ class StoreController extends Controller
    abort_unless(Auth::user()->role==='admin',403);
   }
   $order->load('items');
-  return view('receipt',['order'=>$order,'printMode'=>false]);
+  return view('receipt',['order'=>$order]);
  }
- public function printReceipt(Order $order){abort_unless($order->payment_status==='Lunas',403);$order->load('items');return view('receipt',['order'=>$order,'printMode'=>true]);}
  // PRODUK BARU: tentukan aturan harga/stok berdasarkan jenis dan kategori.
  public function createProduct(Request $r){
   $isPlaystation=in_array($r->input('platform'),['PS3','PS4'],true);

@@ -21,7 +21,7 @@
                         <div class="text-white-50">Pengantaran: {{ $order->delivery_at->format('d/m/Y') }} · {{ $order->delivery_time_range }} · {{ $order->delivery_address }}</div>
                     @endif
                 </div>
-                @if($order->payment_status === 'Lunas')
+                @if($order->payment_status === 'Lunas' || $order->payment_method === 'COD')
                     <a href="{{ route('receipt',$order) }}" class="btn btn-sm btn-outline-light align-self-center">Lihat struk</a>
                 @elseif($order->payment_method === 'QRIS (DEMO)')
                     <a href="{{ route('payment',$order) }}" class="btn btn-sm btn-success align-self-center">Bayar QRIS</a>
@@ -97,7 +97,7 @@
                         <option value="COD">Bayar di tempat (COD)</option>
                     </select>
                 </div>
-                <div class="col-md-4 align-self-end text-white-50">Struk tersedia setelah pembayaran dikonfirmasi lunas.</div>
+                <div class="col-md-4 align-self-end text-white-50">QRIS langsung lunas. Struk COD tetap dapat dicetak sebelum dan sesudah pembayaran.</div>
                 <div class="col-md-3"><button class="btn btn-success w-100">Buat pesanan</button></div>
                 <div class="modal fade" id="deliveryModal" tabindex="-1" aria-labelledby="deliveryModalLabel" aria-hidden="true">
                     <div class="modal-dialog modal-dialog-centered">

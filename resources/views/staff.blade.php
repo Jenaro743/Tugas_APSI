@@ -135,6 +135,7 @@
         $cards['Omzet hari ini'] = 'Rp ' . number_format($stats['daily_sales'], 0, ',', '.');
     }
 @endphp
+<section class="dashboard-panel active" data-dashboard-panel="overview">
 <div class="summary-grid">
     <div class="card summary-card primary">
         <span class="summary-label">Generic Playing</span><strong>{{ $cards['Produk'] }}</strong><small>Produk terdaftar</small>
@@ -150,6 +151,7 @@
         </div>
     @endif
 </div>
+</section>
 
 <div class="card dashboard-card dashboard-panel p-3 mb-3" id="stock-priorities" data-dashboard-panel="stock">
     <h4 class="text-white">Prioritas Pembaruan Stok (SAW)</h4>
@@ -366,9 +368,6 @@
                 <tr>
                     <td>
                         <a class="accent" href="{{ route('receipt', $order) }}">{{ $order->number }}</a>
-                        @if(auth()->user()->role === 'admin' && $order->payment_status === 'Lunas')
-                            <br><a class="btn btn-sm btn-outline-light mt-1" href="{{ route('orders.receipt.print', $order) }}">Cetak struk</a>
-                        @endif
                     </td>
                     <td>{{ $order->customer_name }}<br><small class="text-white">{{ $order->whatsapp }}</small></td>
                     <td>
@@ -438,10 +437,8 @@ document.querySelectorAll('.dashboard-link').forEach(function(link) {
             panel.classList.remove('active');
         });
 
-        if (link.dataset.panel !== 'overview') {
-            const panel = document.querySelector('[data-dashboard-panel="' + link.dataset.panel + '"]');
-            if (panel) panel.classList.add('active');
-        }
+        const panel = document.querySelector('[data-dashboard-panel="' + link.dataset.panel + '"]');
+        if (panel) panel.classList.add('active');
     });
 });
 

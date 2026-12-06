@@ -41,7 +41,4 @@ Route::middleware('auth')->group(function () {
         Route::delete('/products/{product}', [StoreController::class, 'deleteProduct'])->name('products.delete');
         Route::post('/products/{product}/stock', [StoreController::class, 'stock'])->name('products.stock');
     });
-    Route::middleware('role:admin')->group(function () {
-        Route::get('/orders/{order}/receipt/print', [StoreController::class, 'printReceipt'])->name('orders.receipt.print');
-    });
 });

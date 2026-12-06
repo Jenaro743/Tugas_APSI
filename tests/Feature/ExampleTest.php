@@ -67,9 +67,12 @@ class ExampleTest extends TestCase
         ]);
         $this->actingAs($customer)->get(route('customer.orders'))
             ->assertOk()
-            ->assertSee('Bayar di tempat');
+            ->assertSee('Lihat struk');
         $this->actingAs($customer)->get(route('receipt', $order))
-            ->assertRedirect(route('customer.orders'));
+            ->assertOk()
+            ->assertSee('Belum Dibayar')
+            ->assertSee('Download Struk')
+            ->assertDontSee('Cetak struk');
 
         $admin = User::create([
             'name' => 'Admin COD',
@@ -83,7 +86,10 @@ class ExampleTest extends TestCase
             'status' => 'Selesai',
             'payment_status' => 'Lunas',
         ])->assertRedirect();
-        $this->actingAs($customer)->get(route('receipt', $order))->assertOk()->assertSee('Lunas');
+        $this->actingAs($customer)->get(route('receipt', $order))
+            ->assertOk()
+            ->assertSee('Lunas')
+            ->assertSee('Download Struk');
 
         $this->post(route('checkout'), array_merge($this->checkoutData(), [
             'payment_method' => 'Virtual Account (DEMO)',
@@ -137,11 +143,12 @@ class ExampleTest extends TestCase
         $response = $this->post(route('checkout'), $checkoutData);
 
         $order = Order::firstOrFail();
-        $response->assertRedirect(route('payment', $order));
+        $response->assertRedirect(route('receipt', $order));
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'total' => 12000,
             'payment_method' => 'QRIS (DEMO)',
+            'payment_status' => 'Lunas',
             'delivery_address' => 'Jl. Merdeka No. 10, Jakarta',
             'delivery_at' => $checkoutData['delivery_date'].' 10:00:00',
             'user_id' => $customer->id,
@@ -719,6 +726,8 @@ class ExampleTest extends TestCase
         $response = $this->actingAs($admin)
             ->get(route('dashboard'))
             ->assertOk()
+            ->assertSee('data-dashboard-panel="overview"', false)
+            ->assertSee('Generic Playing')
             ->assertSee('Omzet hari ini')
             ->assertSee('Rekap omzet per tanggal')
             ->assertSee('Rp 12.000')
@@ -739,7 +748,7 @@ class ExampleTest extends TestCase
         $this->actingAs($admin)->post('/staff')->assertNotFound();
     }
 
-    public function test_only_admin_can_print_paid_receipts(): void
+    public function test_admin_can_download_paid_and_unpaid_receipts(): void
     {
         $admin = User::create([
             'name' => 'Admin Struk',
@@ -775,27 +784,43 @@ class ExampleTest extends TestCase
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
         ]);
+        $unpaidCodOrder = Order::create([
+            'number' => 'RX-UNPAID-COD-PRINT',
+            'customer_name' => 'Pelanggan COD Belum Lunas',
+            'whatsapp' => '08333333333',
+            'total' => 45000,
+            'payment_method' => 'COD',
+            'payment_status' => 'Belum Dibayar',
+            'status' => 'Menunggu',
+        ]);
 
         $this->actingAs($admin)
             ->get(route('dashboard'))
             ->assertOk()
-            ->assertSee(route('orders.receipt.print', $paidOrder))
-            ->assertDontSee(route('orders.receipt.print', $unpaidOrder));
+            ->assertSee(route('receipt', $paidOrder))
+            ->assertSee(route('receipt', $unpaidCodOrder))
+            ->assertDontSee('Cetak struk');
         $this->actingAs($admin)
-            ->get(route('orders.receipt.print', $paidOrder))
+            ->get(route('receipt', $paidOrder))
             ->assertOk()
-            ->assertSee('Cetak struk')
-            ->assertSee('Download JPG')
+            ->assertSee('Download Struk')
             ->assertSee($paidOrder->number);
         $this->actingAs($admin)
-            ->get(route('orders.receipt.print', $unpaidOrder))
-            ->assertForbidden();
+            ->get(route('receipt', $unpaidOrder))
+            ->assertOk()
+            ->assertSee('Belum Dibayar')
+            ->assertSee('Download Struk');
+        $this->actingAs($admin)
+            ->get(route('receipt', $unpaidCodOrder))
+            ->assertOk()
+            ->assertSee('Belum Dibayar')
+            ->assertSee('Download Struk');
         $this->actingAs($employee)
-            ->get(route('orders.receipt.print', $paidOrder))
+            ->get(route('receipt', $paidOrder))
             ->assertForbidden();
     }
 
-    public function test_customer_can_view_but_not_print_receipt(): void
+    public function test_customer_can_view_and_download_owned_receipt(): void
     {
         $customer = User::create([
             'name' => 'Pelanggan Struk',
@@ -826,35 +851,38 @@ class ExampleTest extends TestCase
             ->assertSee('Jl. Merdeka No. 10, Jakarta')
             ->assertSee('02/01/2030')
             ->assertSee('12:00 - 14:00')
-            ->assertSee('Download JPG')
-            ->assertSee('Struk hanya dapat dicetak oleh admin setelah pembayaran lunas.')
-            ->assertDontSee('Cetak struk');
-        $this->actingAs($customer)
-            ->get(route('orders.receipt.print', $order))
-            ->assertForbidden();
+            ->assertSee('Download Struk')
+            ->assertDontSee('Cetak struk')
+            ->assertSee('image/jpeg');
     }
 
-    public function test_qris_demo_payment_shows_fake_code_before_receipt(): void
+    public function test_qris_checkout_is_immediately_paid_and_receipt_can_be_downloaded(): void
     {
         $customer = $this->createCustomer();
-        $order = Order::create([
-            'number' => 'RX-QRIS-DEMO',
-            'customer_name' => 'Pelanggan QRIS',
-            'whatsapp' => '08111111111',
-            'total' => 50000,
-            'payment_method' => 'QRIS (DEMO)',
-            'payment_status' => 'Belum Dibayar',
-            'status' => 'Menunggu',
-            'user_id' => $customer->id,
+        $product = Product::create([
+            'name' => 'Aksesoris QRIS',
+            'platform' => 'Aksesoris',
+            'category' => 'Controller',
+            'price' => 50000,
+            'stock' => 2,
         ]);
 
-        $this->actingAs($customer)->get(route('payment', $order))
+        $this->actingAs($customer)->post(route('cart.add', $product))->assertRedirect();
+        $this->post(route('checkout'), array_merge($this->checkoutData(), [
+            'payment_method' => 'QRIS (DEMO)',
+        ]))->assertRedirect();
+
+        $order = Order::firstOrFail();
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'payment_method' => 'QRIS (DEMO)',
+            'payment_status' => 'Lunas',
+        ]);
+        $this->get(route('receipt', $order))
             ->assertOk()
-            ->assertSee('QRIS PALSU - DEMO')
-            ->assertSee('Kembali ke riwayat transaksi')
-            ->assertDontSee('Lanjut ke struk');
-        $this->actingAs($customer)->get(route('receipt', $order))
-            ->assertRedirect(route('payment', $order));
+            ->assertSee('Lunas')
+            ->assertSee('Download Struk')
+            ->assertDontSee('Cetak struk');
     }
 
     public function test_customer_can_view_receipt_after_qris_payment_is_confirmed(): void
@@ -894,7 +922,7 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertSee('Struk pembelian')
             ->assertSee('Lunas')
-            ->assertSee('Download JPG')
+            ->assertSee('Download Struk')
             ->assertSee('image/jpeg')
             ->assertSee('.jpg');
     }
