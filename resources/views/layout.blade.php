@@ -38,23 +38,22 @@
     </style>
 </head>
 <body>
-    {{-- NAVIGASI: menu katalog, dashboard, login, logout, dan status tamu. --}}
+    {{-- NAVIGASI: menu katalog, dashboard, login, dan logout. --}}
     <nav class="navbar navbar-expand-lg border-bottom border-secondary-subtle">
         <div class="container py-2">
             <a class="navbar-brand" href="{{ route('home') }}">REXEL<span class="text-white"> GAMES</span></a>
             <div class="ms-auto d-flex gap-2 align-items-center">
                 <a class="btn btn-sm btn-outline-light" href="{{ route('home') }}">Katalog</a>
                 @auth
-                    <a class="btn btn-sm btn-outline-light" href="{{ route('dashboard') }}">Dashboard</a>
+                    @if(auth()->user()->role === 'customer')
+                        <a class="btn btn-sm btn-outline-light" href="{{ route('customer.orders') }}">Riwayat transaksi</a>
+                        <a class="btn btn-sm btn-outline-light" href="{{ route('cart') }}">Keranjang ({{ array_sum(session('cart', [])) }})</a>
+                    @else
+                        <a class="btn btn-sm btn-outline-light" href="{{ route('dashboard') }}">Dashboard</a>
+                    @endif
                     <form method="post" action="{{ route('logout') }}">@csrf<button class="btn btn-sm btn-success">Keluar</button></form>
                 @else
-                    @if(session('guest'))
-                        <a class="btn btn-sm btn-outline-light" href="{{ route('dashboard') }}">Keranjang ({{ array_sum(session('cart', [])) }})</a>
-                        <form method="post" action="{{ route('guest.exit') }}">@csrf<button class="btn btn-sm btn-outline-light">Akhiri sesi</button></form>
-                    @else
-                        <a class="btn btn-sm btn-outline-light" href="{{ route('login') }}">Login staf</a>
-                        <form method="post" action="{{ route('guest') }}">@csrf<button class="btn btn-sm btn-success">Masuk sebagai tamu</button></form>
-                    @endif
+                    <a class="btn btn-sm btn-outline-light" href="{{ route('login') }}">Login</a>
                 @endauth
             </div>
         </div>
@@ -62,6 +61,7 @@
     <main class="container py-4">
         {{-- PESAN SISTEM: tampilkan pemberitahuan sukses atau error di semua halaman. --}}
         @if(session('ok'))<div class="alert alert-success">{{ session('ok') }}</div>@endif
+        @if(session('status'))<div class="alert alert-success">{{ session('status') }}</div>@endif
         @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
         @yield('content')
     </main>

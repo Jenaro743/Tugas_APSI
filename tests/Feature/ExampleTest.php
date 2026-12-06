@@ -7,20 +7,108 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function createCustomer(): User
+    {
+        return User::create([
+            'name' => 'Pembeli Test',
+            'email' => 'pembeli-checkout@example.test',
+            'password' => 'TestPassword123!',
+            'role' => 'customer',
+            'active' => true,
+        ]);
+    }
+
+    public function test_new_users_default_to_customer_role(): void
+    {
+        $user = User::create([
+            'name' => 'Pembeli Default',
+            'email' => 'pembeli-default@example.test',
+            'password' => 'TestPassword123!',
+            'active' => true,
+        ]);
+
+        $this->assertSame('customer', $user->refresh()->role);
+    }
+
+    public function test_checkout_accepts_cod_and_rejects_virtual_account(): void
+    {
+        $customer = $this->createCustomer();
+        $product = Product::create([
+            'name' => 'Game QRIS',
+            'platform' => 'Aksesoris',
+            'category' => 'Controller',
+            'price' => 12000,
+            'stock' => 2,
+        ]);
+
+        $this->actingAs($customer)->post(route('cart.add', $product))->assertRedirect();
+        $this->get(route('cart'))
+            ->assertSee('Bayar di tempat (COD)')
+            ->assertSee('QRIS (DEMO)');
+        $this->post(route('checkout'), array_merge($this->checkoutData(), [
+            'payment_method' => 'COD',
+        ]))->assertRedirect(route('customer.orders'));
+
+        $order = Order::firstOrFail();
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'payment_method' => 'COD',
+            'payment_status' => 'Belum Dibayar',
+            'user_id' => $customer->id,
+        ]);
+        $this->actingAs($customer)->get(route('customer.orders'))
+            ->assertOk()
+            ->assertSee('Bayar di tempat');
+        $this->actingAs($customer)->get(route('receipt', $order))
+            ->assertRedirect(route('customer.orders'));
+
+        $admin = User::create([
+            'name' => 'Admin COD',
+            'email' => 'admin-cod@example.test',
+            'staff_id' => 'ADMINCOD',
+            'password' => 'TestPassword123!',
+            'role' => 'admin',
+            'active' => true,
+        ]);
+        $this->actingAs($admin)->post(route('orders.status', $order), [
+            'status' => 'Selesai',
+            'payment_status' => 'Lunas',
+        ])->assertRedirect();
+        $this->actingAs($customer)->get(route('receipt', $order))->assertOk()->assertSee('Lunas');
+
+        $this->post(route('checkout'), array_merge($this->checkoutData(), [
+            'payment_method' => 'Virtual Account (DEMO)',
+        ]))->assertSessionHasErrors('payment_method');
+    }
+
+    private function checkoutData(): array
+    {
+        return [
+            'customer_name' => 'Pelanggan Test',
+            'whatsapp' => '08123456789',
+            'delivery_address' => 'Jl. Merdeka No. 10, Jakarta',
+            'delivery_date' => now('Asia/Jakarta')->addDay()->toDateString(),
+            'delivery_slot' => '10',
+            'payment_method' => 'QRIS (DEMO)',
+        ];
+    }
+
     public function test_the_application_returns_a_successful_response(): void
     {
         foreach (range(1, 17) as $number) {
             Product::create([
-                'name' => "Game $number",
-                'platform' => 'PS4',
-                'category' => 'Action',
+                'name' => "Aksesoris $number",
+                'platform' => 'Aksesoris',
+                'category' => 'Controller',
                 'price' => 10000,
                 'stock' => 1,
             ]);
@@ -31,8 +119,9 @@ class ExampleTest extends TestCase
         $response->assertOk()->assertSee('Next');
     }
 
-    public function test_a_guest_can_checkout_an_available_product(): void
+    public function test_a_customer_can_checkout_and_schedule_delivery(): void
     {
+        $customer = $this->createCustomer();
         $product = Product::create([
             'name' => 'Game Test',
             'platform' => 'Aksesoris',
@@ -41,29 +130,71 @@ class ExampleTest extends TestCase
             'stock' => 2,
         ]);
 
-        $this->post(route('guest'))->assertRedirect(route('home'));
+        $this->actingAs($customer);
         $this->post(route('cart.add', $product))->assertRedirect();
 
-        $response = $this->post(route('checkout'), [
-            'customer_name' => 'Pelanggan Test',
-            'whatsapp' => '08123456789',
-            'payment_method' => 'COD',
-        ]);
+        $checkoutData = $this->checkoutData();
+        $response = $this->post(route('checkout'), $checkoutData);
 
         $order = Order::firstOrFail();
-        $response->assertRedirect(route('receipt', $order));
+        $response->assertRedirect(route('payment', $order));
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'total' => 12000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
+            'delivery_address' => 'Jl. Merdeka No. 10, Jakarta',
+            'delivery_at' => $checkoutData['delivery_date'].' 10:00:00',
+            'user_id' => $customer->id,
         ]);
+        $this->assertSame('10:00 - 12:00', $order->delivery_time_range);
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
             'stock' => 1,
         ]);
     }
 
-    public function test_seeded_games_have_demo_prices_and_unlimited_stock(): void
+    public function test_checkout_rejects_invalid_delivery_slots_and_dates(): void
+    {
+        $customer = $this->createCustomer();
+        $product = Product::create([
+            'name' => 'Game Jadwal',
+            'platform' => 'Aksesoris',
+            'category' => 'Controller',
+            'price' => 12000,
+            'stock' => 2,
+        ]);
+        $this->actingAs($customer)->post(route('cart.add', $product))->assertRedirect();
+
+        $this->get(route('cart'))
+            ->assertOk()
+            ->assertSee('Estimasi sampai')
+            ->assertSee('10:00 - 12:00')
+            ->assertSee('12:00 - 14:00')
+            ->assertSee('14:00 - 16:00')
+            ->assertSee('16:00 - 18:00')
+            ->assertSee('18:00 - 20:00')
+            ->assertDontSee('Maksimal 1 jam');
+
+        $this->post(route('checkout'), array_merge($this->checkoutData(), [
+            'delivery_slot' => '11',
+        ]))->assertSessionHasErrors('delivery_slot');
+        $this->post(route('checkout'), array_merge($this->checkoutData(), [
+            'delivery_date' => now('Asia/Jakarta')->subDay()->toDateString(),
+        ]))->assertSessionHasErrors('delivery_date');
+
+        $localNow = now('Asia/Jakarta');
+        $expiredSlot = collect([10, 12, 14, 16, 18])
+            ->filter(fn ($hour) => $hour * 60 <= $localNow->hour * 60 + $localNow->minute)
+            ->last();
+        if ($expiredSlot !== null) {
+            $this->post(route('checkout'), array_merge($this->checkoutData(), [
+                'delivery_date' => $localNow->toDateString(),
+                'delivery_slot' => (string) $expiredSlot,
+            ]))->assertSessionHasErrors('delivery_slot');
+        }
+    }
+
+    public function test_seeded_games_are_informational_and_not_orderable(): void
     {
         $this->seed(DatabaseSeeder::class);
 
@@ -77,23 +208,28 @@ class ExampleTest extends TestCase
         )->count());
 
         $product = $games->firstOrFail();
-        $this->post(route('guest'))->assertRedirect(route('home'));
-        $this->post(route('cart.add', $product))->assertRedirect();
-        $this->assertSame(1, session('cart')[$product->id]);
+        $this->actingAs($this->createCustomer());
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Informasi Game')
+            ->assertSee($product->name)
+            ->assertSee($product->category)
+            ->assertSee('Rp 45.000')
+            ->assertDontSee(route('cart.add', $product));
+        $this->post(route('cart.add', $product))->assertSessionHasErrors('cart');
+        $this->assertSame([], session('cart', []));
     }
 
-    public function test_playstation_catalog_lists_only_consoles_with_available_stock(): void
+    public function test_buyer_catalog_only_offers_accessories_and_lists_games_as_information(): void
     {
         $this->seed(DatabaseSeeder::class);
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Katalog PlayStation')
-            ->assertSee('PlayStation 3')
-            ->assertSee('Stok 6 unit')
-            ->assertSee('Rp 2.500.000')
-            ->assertSee('PlayStation 4')
-            ->assertSee('Rp 4.800.000');
+            ->assertSee('Katalog Aksesoris')
+            ->assertSee('Informasi Game')
+            ->assertSee('Grand Theft Auto V')
+            ->assertDontSee('Katalog PlayStation');
 
         $consoles = Product::where('category', 'Konsol')->get();
         $this->assertCount(2, $consoles);
@@ -101,40 +237,46 @@ class ExampleTest extends TestCase
         $this->assertSame([2500000, 4800000], $consoles->sortBy('platform')->pluck('price')->values()->all());
     }
 
-    public function test_console_purchase_decrements_limited_stock(): void
+    public function test_game_information_can_be_searched_by_title_theme_or_platform(): void
+    {
+        Product::create([
+            'name' => 'Game Misteri',
+            'platform' => 'PS4',
+            'category' => 'Horror',
+            'price' => 65000,
+            'stock' => 2147483647,
+        ]);
+        Product::create([
+            'name' => 'Game Balapan',
+            'platform' => 'PS3',
+            'category' => 'Racing',
+            'price' => 45000,
+            'stock' => 2147483647,
+        ]);
+
+        $this->get(route('home', ['game_q' => 'Horror']))
+            ->assertOk()
+            ->assertSee('Game Misteri')
+            ->assertSee('Horror')
+            ->assertDontSee('Game Balapan')
+            ->assertSee('Cari game')
+            ->assertDontSee('Harga maksimal');
+        $this->get(route('home', ['game_q' => 'PS3']))
+            ->assertSee('Game Balapan')
+            ->assertDontSee('Game Misteri');
+    }
+
+    public function test_consoles_cannot_be_added_to_a_buyer_cart(): void
     {
         $this->seed(DatabaseSeeder::class);
         $console = Product::where('name', 'PlayStation 3')->firstOrFail();
 
-        $this->post(route('guest'))->assertRedirect(route('home'));
-        foreach (range(1, 6) as $quantity) {
-            $this->post(route('cart.add', $console))->assertRedirect();
-        }
+        $this->actingAs($this->createCustomer());
         $this->post(route('cart.add', $console))->assertSessionHasErrors('cart');
-        $this->post(route('checkout'), [
-            'customer_name' => 'Pelanggan Test',
-            'whatsapp' => '08123456789',
-            'payment_method' => 'COD',
-        ])->assertRedirect();
-
-        $order = Order::firstOrFail();
-        $this->assertDatabaseHas('orders', [
-            'id' => $order->id,
-            'total' => 15000000,
-        ]);
-        $this->assertDatabaseHas('order_items', [
-            'order_id' => $order->id,
-            'product_id' => $console->id,
-            'quantity' => 6,
-            'subtotal' => 15000000,
-        ]);
-        $this->assertDatabaseHas('products', [
-            'id' => $console->id,
-            'stock' => 0,
-        ]);
+        $this->assertSame([], session('cart', []));
     }
 
-    public function test_games_can_be_added_repeatedly_and_do_not_consume_stock(): void
+    public function test_games_are_information_only_and_cannot_be_ordered_even_by_direct_checkout(): void
     {
         $game = Product::create([
             'name' => 'Game Tak Terbatas',
@@ -143,32 +285,21 @@ class ExampleTest extends TestCase
             'price' => 45000,
             'stock' => 1,
         ]);
-        $checkout = [
-            'customer_name' => 'Pelanggan Test',
-            'whatsapp' => '08123456789',
-            'payment_method' => 'COD',
-        ];
+        $this->actingAs($this->createCustomer());
+        $this->get(route('product', $game))
+            ->assertOk()
+            ->assertSee('Informasi saja')
+            ->assertSee('Rp 45.000')
+            ->assertSee('Tema Action')
+            ->assertDontSee('Tambah ke keranjang');
+        $this->post(route('cart.add', $game))->assertSessionHasErrors('cart');
+        $this->patch(route('cart.update', $game), ['quantity' => 3])->assertSessionHasErrors('cart');
+        $this->withSession(['cart' => [$game->id => 1]])
+            ->post(route('checkout'), $this->checkoutData())
+            ->assertSessionHasErrors('cart');
 
-        $this->post(route('guest'))->assertRedirect(route('home'));
-        $this->post(route('cart.add', $game))->assertRedirect();
-        $this->post(route('cart.add', $game))->assertRedirect();
-        $this->patch(route('cart.update', $game), ['quantity' => 3])->assertRedirect();
-        $this->assertSame(3, session('cart')[$game->id]);
-
-        $this->post(route('checkout'), $checkout)->assertRedirect();
-        $firstOrder = Order::firstOrFail();
-        $this->assertDatabaseHas('order_items', [
-            'order_id' => $firstOrder->id,
-            'product_id' => $game->id,
-            'quantity' => 3,
-            'subtotal' => 135000,
-        ]);
+        $this->assertSame(0, Order::count());
         $this->assertDatabaseHas('products', ['id' => $game->id, 'stock' => 1]);
-
-        $this->post(route('cart.add', $game))->assertRedirect();
-        $this->post(route('checkout'), $checkout)->assertRedirect();
-        $this->assertDatabaseHas('products', ['id' => $game->id, 'stock' => 1]);
-        $this->assertSame(2, Order::count());
     }
 
     public function test_new_game_products_are_saved_with_unlimited_stock(): void
@@ -197,14 +328,14 @@ class ExampleTest extends TestCase
         ]);
     }
 
-    public function test_staff_dashboard_ranks_stock_priorities_for_games_and_accessories(): void
+    public function test_admin_dashboard_ranks_stock_priorities_for_games_and_accessories(): void
     {
-        $employee = User::create([
-            'name' => 'Karyawan Test',
-            'email' => 'karyawan-saw@example.test',
-            'staff_id' => 'KRYSAW',
+        $admin = User::create([
+            'name' => 'Admin SAW',
+            'email' => 'admin-saw@example.test',
+            'staff_id' => 'ADMINSAW',
             'password' => 'TestPassword123!',
-            'role' => 'employee',
+            'role' => 'admin',
             'active' => true,
         ]);
         $outOfStock = Product::create([
@@ -249,7 +380,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Test',
             'whatsapp' => '08123456789',
             'total' => 100000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -265,11 +396,12 @@ class ExampleTest extends TestCase
 
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Katalog Game & Aksesoris')
+            ->assertSee('Katalog Aksesoris')
+            ->assertSee('Informasi Game')
             ->assertDontSee('Rekomendasi Game (SAW)');
         $this->get('/recommendations')->assertNotFound();
 
-        $response = $this->actingAs($employee)->get(route('dashboard'));
+        $response = $this->actingAs($admin)->get(route('dashboard'));
         $response
             ->assertOk()
             ->assertSee('Stok tersedia')
@@ -277,10 +409,13 @@ class ExampleTest extends TestCase
             ->assertSee('Prioritas Pembaruan Stok (SAW)')
             ->assertSee('Data Produk')
             ->assertSee('Tambah Produk')
+            ->assertDontSee('<span class="nav-label">Tambah Produk</span>', false)
             ->assertSee('product-data', false)
             ->assertSee('product-create', false)
             ->assertSee('stok saat ini (cost) 60%')
             ->assertSee('penjualan lunas (benefit) 40%')
+            ->assertSee('Peringkat pembelian')
+            ->assertSee('#1 Terlaris')
             ->assertSee('Z Aksesoris Habis')
             ->assertSee('A Aksesoris Stok Rendah')
             ->assertSee('C Aksesoris Stok Aman');
@@ -298,7 +433,7 @@ class ExampleTest extends TestCase
             strpos($priorityTable[1], 'A Aksesoris Stok Rendah'),
         );
 
-        $this->actingAs($employee)
+        $this->actingAs($admin)
             ->post(route('products.stock', $outOfStock), ['change' => 5])
             ->assertRedirect();
         $this->assertDatabaseHas('products', ['id' => $outOfStock->id, 'stock' => 5]);
@@ -308,10 +443,10 @@ class ExampleTest extends TestCase
             'change' => 5,
             'after_stock' => 5,
         ]);
-        $this->actingAs($employee)
+        $this->actingAs($admin)
             ->post(route('products.stock', $service), ['change' => 1])
             ->assertNotFound();
-        $this->actingAs($employee)
+        $this->actingAs($admin)
             ->post(route('products.stock', $game), ['change' => 1])
             ->assertNotFound();
 
@@ -324,12 +459,12 @@ class ExampleTest extends TestCase
             'active' => true,
         ]);
         $this->actingAs($customer)
-            ->get(route('dashboard'))
+            ->get(route('customer.orders'))
             ->assertOk()
             ->assertDontSee('Prioritas Pembaruan Stok (SAW)');
     }
 
-    public function test_staff_can_sign_in_with_email_and_demo_accounts_are_shown(): void
+    public function test_admin_can_sign_in_with_email_and_only_admin_demo_account_is_shown(): void
     {
         $user = User::create([
             'name' => 'Admin Test',
@@ -344,18 +479,153 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertSee('ADMIN001')
             ->assertSee('admin@rexel.local')
-            ->assertSee('KRY001')
-            ->assertSee('karyawan@rexel.local');
+            ->assertDontSee('KRY001')
+            ->assertDontSee('karyawan@rexel.local');
 
         $this->post(route('login.post'), [
-            'staff_id' => $user->email,
+            'identifier' => $user->email,
             'password' => 'TestPassword123!',
         ])->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_employee_cannot_see_revenue_but_can_edit_product(): void
+    public function test_a_buyer_can_register_and_sign_in_directly_to_the_storefront(): void
+    {
+        $game = Product::create([
+            'name' => 'Game untuk informasi',
+            'platform' => 'PS4',
+            'category' => 'Action',
+            'price' => 45000,
+            'stock' => 2147483647,
+        ]);
+        $accessory = Product::create([
+            'name' => 'Aksesoris untuk dibeli',
+            'platform' => 'Aksesoris',
+            'category' => 'Controller',
+            'price' => 30000,
+            'stock' => 4,
+        ]);
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('Register')
+            ->assertSee(route('customer.register.form'))
+            ->assertSee('Masuk')
+            ->assertSee('Pembeli gunakan email');
+        $this->get(route('customer.register.form'))
+            ->assertOk()
+            ->assertSee('Belum punya akun?')
+            ->assertSee('Daftar sebagai pembeli');
+
+        $this->post(route('customer.register'), [
+            'name' => 'Pembeli Test',
+            'email' => 'pembeli@example.test',
+            'password' => 'BuyerPassword123!',
+            'password_confirmation' => 'BuyerPassword123!',
+        ])->assertRedirect(route('home'));
+
+        $customer = User::where('email', 'pembeli@example.test')->firstOrFail();
+        $this->assertSame('customer', $customer->role);
+        $this->assertAuthenticatedAs($customer);
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Game untuk informasi')
+            ->assertSee('Action')
+            ->assertSee('Aksesoris untuk dibeli')
+            ->assertSee('+ Keranjang')
+            ->assertSee(route('cart.add', $accessory))
+            ->assertDontSee(route('cart.add', $game))
+            ->assertSee(route('customer.orders'))
+            ->assertSee(route('cart'));
+        $this->get(route('dashboard'))->assertRedirect(route('customer.orders'));
+        $this->get(route('customer.orders'))->assertOk()->assertSee('Belum ada transaksi.');
+        $this->get(route('cart'))->assertOk()->assertSee('Keranjang belanja')->assertDontSee('Belum ada transaksi.');
+
+        $this->post(route('logout'))->assertRedirect(route('home'));
+        $this->post(route('login.post'), [
+            'identifier' => 'pembeli@example.test',
+            'password' => 'BuyerPassword123!',
+        ])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($customer);
+    }
+
+    public function test_registered_user_can_reset_password_from_email_link(): void
+    {
+        $customer = $this->createCustomer();
+        Notification::fake();
+
+        $this->get(route('login'))->assertOk()->assertSee('Lupa password?');
+        $this->get(route('password.request'))->assertOk()->assertSee('email akun terdaftar');
+        $this->post(route('password.email'), ['email' => $customer->email])
+            ->assertRedirect()
+            ->assertSessionHas('status', 'Jika email tersebut terdaftar, tautan reset password akan dikirim ke alamat tersebut.');
+        $this->post(route('password.email'), ['email' => 'unknown@example.test'])
+            ->assertSessionHas('status', 'Jika email tersebut terdaftar, tautan reset password akan dikirim ke alamat tersebut.');
+
+        $token = null;
+        Notification::assertSentTo($customer, ResetPasswordNotification::class, function ($notification) use (&$token) {
+            $token = $notification->token;
+            return true;
+        });
+        $this->assertNotNull($token);
+
+        $this->get(route('password.reset', ['token' => $token, 'email' => $customer->email]))
+            ->assertOk()
+            ->assertSee('Buat password baru')
+            ->assertSee('Masukkan kembali password baru');
+        $this->from(route('password.reset', ['token' => $token, 'email' => $customer->email]))
+            ->post(route('password.update'), [
+                'token' => $token,
+                'email' => $customer->email,
+                'password' => 'NewBuyerPassword123!',
+                'password_confirmation' => 'DifferentPassword123!',
+            ])
+            ->assertSessionHasErrors('password');
+        $this->post(route('password.update'), [
+            'token' => $token,
+            'email' => $customer->email,
+            'password' => 'NewBuyerPassword123!',
+            'password_confirmation' => 'NewBuyerPassword123!',
+        ])->assertRedirect(route('login'))
+            ->assertSessionHas('status', 'Password berhasil direset. Silakan login.');
+
+        $this->post(route('login.post'), [
+            'identifier' => $customer->email,
+            'password' => 'NewBuyerPassword123!',
+        ])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($customer);
+    }
+
+    public function test_dashboard_redirects_unauthenticated_visitors_to_authentication(): void
+    {
+        $this->get(route('dashboard'))->assertRedirect(route('login'));
+        $this->post('/guest')->assertNotFound();
+        $this->post('/guest/exit')->assertNotFound();
+        $this->get(route('cart'))->assertRedirect(route('login'));
+        $this->post(route('checkout'))->assertRedirect(route('login'));
+        $this->get(route('home'))->assertDontSee('Masuk sebagai tamu');
+    }
+
+    public function test_storefront_does_not_show_service_products(): void
+    {
+        Product::create([
+            'name' => 'Jasa yang tidak tampil',
+            'platform' => 'Jasa',
+            'category' => 'Repair',
+            'price' => 0,
+            'stock' => 2147483647,
+        ]);
+
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('Katalog Aksesoris')
+            ->assertSee('Informasi Game')
+            ->assertDontSee('Katalog Jasa')
+            ->assertDontSee('Jasa yang tidak tampil');
+    }
+
+    public function test_employee_role_cannot_sign_in_or_access_admin_features(): void
     {
         $employee = User::create([
             'name' => 'Karyawan Test',
@@ -374,14 +644,11 @@ class ExampleTest extends TestCase
             'stock' => 2,
         ]);
 
-        $this->actingAs($employee)
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertDontSee('Omzet lunas')
-            ->assertDontSee('Omzet hari ini')
-            ->assertDontSee('Tambah karyawan')
-            ->assertDontSee('<span class="nav-label">Katalog</span>', false);
-
+        $this->post(route('login.post'), [
+            'identifier' => $employee->email,
+            'password' => 'TestPassword123!',
+        ])->assertSessionHasErrors('identifier');
+        $this->actingAs($employee)->get(route('dashboard'))->assertForbidden();
         $this->actingAs($employee)->put(route('products.edit', $product), [
             'name' => 'Nama Baru',
             'platform' => 'Aksesoris',
@@ -389,14 +656,14 @@ class ExampleTest extends TestCase
             'price' => 25000,
             'stock' => 5,
             'description' => 'Deskripsi baru',
-        ])->assertRedirect();
+        ])->assertForbidden();
 
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
-            'name' => 'Nama Baru',
-            'platform' => 'Aksesoris',
-            'price' => 25000,
-            'stock' => 5,
+            'name' => 'Nama Lama',
+            'platform' => 'PS4',
+            'price' => 10000,
+            'stock' => 2,
         ]);
     }
 
@@ -415,7 +682,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Hari Ini',
             'whatsapp' => '08111111111',
             'total' => 12000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -424,7 +691,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Batal',
             'whatsapp' => '08222222222',
             'total' => 90000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Lunas',
             'status' => 'Dibatalkan',
         ]);
@@ -433,7 +700,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Belum Lunas',
             'whatsapp' => '08333333333',
             'total' => 80000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
         ]);
@@ -442,21 +709,32 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Kemarin',
             'whatsapp' => '08444444444',
             'total' => 70000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
         $oldOrder->created_at = now()->subDay();
         $oldOrder->save();
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Omzet hari ini')
+            ->assertSee('Rekap omzet per tanggal')
             ->assertSee('Rp 12.000')
             ->assertSee('1 transaksi lunas hari ini')
-            ->assertDontSee('Tambah karyawan')
             ->assertDontSee('<span class="nav-label">Katalog</span>', false);
+        $response->assertViewHas('dailySales', function ($dailySales): bool {
+            $salesByDate = $dailySales->keyBy('sales_date');
+            $today = today()->toDateString();
+            $yesterday = today()->subDay()->toDateString();
+
+            return $salesByDate->count() === 2
+                && (int) $salesByDate[$today]->transaction_count === 1
+                && (int) $salesByDate[$today]->revenue === 12000
+                && (int) $salesByDate[$yesterday]->transaction_count === 1
+                && (int) $salesByDate[$yesterday]->revenue === 70000;
+        });
 
         $this->actingAs($admin)->post('/staff')->assertNotFound();
     }
@@ -484,7 +762,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Lunas',
             'whatsapp' => '08111111111',
             'total' => 45000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -493,7 +771,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Belum Lunas',
             'whatsapp' => '08222222222',
             'total' => 45000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
         ]);
@@ -507,6 +785,7 @@ class ExampleTest extends TestCase
             ->get(route('orders.receipt.print', $paidOrder))
             ->assertOk()
             ->assertSee('Cetak struk')
+            ->assertSee('Download JPG')
             ->assertSee($paidOrder->number);
         $this->actingAs($admin)
             ->get(route('orders.receipt.print', $unpaidOrder))
@@ -531,10 +810,12 @@ class ExampleTest extends TestCase
             'customer_name' => $customer->name,
             'whatsapp' => '08333333333',
             'total' => 45000,
-            'payment_method' => 'COD',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
             'user_id' => $customer->id,
+            'delivery_address' => 'Jl. Merdeka No. 10, Jakarta',
+            'delivery_at' => '2030-01-02 12:00:00',
         ]);
 
         $this->actingAs($customer)
@@ -542,6 +823,10 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertSee('Struk pembelian')
             ->assertSee($order->number)
+            ->assertSee('Jl. Merdeka No. 10, Jakarta')
+            ->assertSee('02/01/2030')
+            ->assertSee('12:00 - 14:00')
+            ->assertSee('Download JPG')
             ->assertSee('Struk hanya dapat dicetak oleh admin setelah pembayaran lunas.')
             ->assertDontSee('Cetak struk');
         $this->actingAs($customer)
@@ -551,6 +836,7 @@ class ExampleTest extends TestCase
 
     public function test_qris_demo_payment_shows_fake_code_before_receipt(): void
     {
+        $customer = $this->createCustomer();
         $order = Order::create([
             'number' => 'RX-QRIS-DEMO',
             'customer_name' => 'Pelanggan QRIS',
@@ -559,16 +845,21 @@ class ExampleTest extends TestCase
             'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
+            'user_id' => $customer->id,
         ]);
 
-        $this->get(route('payment', $order))
+        $this->actingAs($customer)->get(route('payment', $order))
             ->assertOk()
             ->assertSee('QRIS PALSU - DEMO')
-            ->assertSee('Lanjut ke struk');
+            ->assertSee('Kembali ke riwayat transaksi')
+            ->assertDontSee('Lanjut ke struk');
+        $this->actingAs($customer)->get(route('receipt', $order))
+            ->assertRedirect(route('payment', $order));
     }
 
-    public function test_virtual_account_demo_shows_fake_number_and_can_be_marked_paid(): void
+    public function test_customer_can_view_receipt_after_qris_payment_is_confirmed(): void
     {
+        $customer = $this->createCustomer();
         $admin = User::create([
             'name' => 'Admin Demo',
             'email' => 'admin-demo@example.test',
@@ -578,33 +869,37 @@ class ExampleTest extends TestCase
             'active' => true,
         ]);
         $order = Order::create([
-            'number' => 'RX-VA-DEMO',
-            'customer_name' => 'Pelanggan VA',
+            'number' => 'RX-QRIS-PAID',
+            'customer_name' => 'Pelanggan QRIS',
             'whatsapp' => '08111111111',
             'total' => 50000,
-            'payment_method' => 'Virtual Account (DEMO)',
+            'payment_method' => 'QRIS (DEMO)',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
+            'user_id' => $customer->id,
         ]);
 
-        $this->get(route('payment', $order))
-            ->assertOk()
-            ->assertSee('8808')
-            ->assertSee('Nomor Virtual Account palsu');
-
         $this->actingAs($admin)->post(route('orders.status', $order), [
-            'status' => 'Selesai',
+            'status' => 'Siap Diantar',
             'payment_status' => 'Lunas',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
-            'status' => 'Selesai',
+            'status' => 'Siap Diantar',
             'payment_status' => 'Lunas',
         ]);
+        $this->actingAs($customer)
+            ->get(route('receipt', $order))
+            ->assertOk()
+            ->assertSee('Struk pembelian')
+            ->assertSee('Lunas')
+            ->assertSee('Download JPG')
+            ->assertSee('image/jpeg')
+            ->assertSee('.jpg');
     }
 
-    public function test_service_can_be_carted_without_price_and_deleted_from_dashboard(): void
+    public function test_service_cannot_be_ordered_and_can_be_deleted_from_admin_dashboard(): void
     {
         $admin = User::create([
             'name' => 'Admin Jasa',
@@ -623,9 +918,9 @@ class ExampleTest extends TestCase
             'stock' => 2147483647,
         ]);
 
-        $this->post(route('guest'))->assertRedirect(route('home'));
-        $this->post(route('cart.add', $service))->assertRedirect();
-        $this->assertSame(1, session('cart')[$service->id]);
+        $this->actingAs($this->createCustomer());
+        $this->post(route('cart.add', $service))->assertSessionHasErrors('cart');
+        $this->assertSame([], session('cart', []));
 
         $this->actingAs($admin)
             ->delete(route('products.delete', $service))

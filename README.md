@@ -1,6 +1,6 @@
 # Rexel Games
 
-Aplikasi toko game Laravel 12 untuk katalog gabungan game PS3/PS4 dan aksesoris, prioritas pembaruan stok aksesoris dengan SPK metode SAW di dashboard admin/karyawan, sesi belanja tamu, checkout, struk, manajemen produk/stok, dan transaksi. Database bawaan memakai SQLite lokal sehingga tidak perlu menyalakan MySQL untuk mulai memakai aplikasi. Bisa diganti ke MySQL melalui `.env`.
+Aplikasi toko game Laravel 12 untuk katalog gabungan game PS3/PS4 dan aksesoris, prioritas pembaruan stok aksesoris dengan SPK metode SAW di dashboard admin, checkout pembeli, jadwal pengantaran, struk, manajemen produk/stok, dan transaksi. Database bawaan memakai SQLite lokal sehingga tidak perlu menyalakan MySQL untuk mulai memakai aplikasi. Bisa diganti ke MySQL melalui `.env`.
 
 ## Menjalankan
 
@@ -14,30 +14,37 @@ PHP 8.2+ dan Composer diperlukan. PHP XAMPP dapat dipakai; launcher mencoba `C:\
 ## Akun demo
 
 - Admin: ID `ADMIN001` atau email `admin@rexel.local`, password `RexelAdmin123!`
-- Karyawan: ID `KRY001` atau email `karyawan@rexel.local`, password `RexelStaff123!`
 
-Ganti password demo setelah mulai digunakan. Admin dapat membuat akun karyawan dari dashboard.
+Ganti password demo setelah mulai digunakan.
+
+## Login dan reset password
+
+Login menggunakan email untuk akun pembeli, atau ID/email untuk admin. Tautan lupa password dikirim melalui email; mailer lokal bawaan Laravel mencatat email di `storage/logs/laravel.log`. Atur SMTP di `.env` agar tautan dikirim ke inbox sungguhan.
 
 ## Pembayaran
 
-COD dicatat sebagai belum dibayar sampai staf menandai lunas setelah menerima uang. Virtual Account dan QRIS ditandai **DEMO** dan menampilkan nomor atau QR palsu sebelum struk. Staf dapat menandai ketiganya sebagai lunas untuk simulasi lokal. Integrasi transaksi sungguhan memerlukan kredensial Midtrans Sandbox serta endpoint callback yang divalidasi.
+Pembayaran tersedia melalui QRIS **DEMO** dengan kode QR simulasi atau COD yang dibayar saat barang diterima. Admin dapat mengonfirmasi pembayaran sebagai lunas; pembeli dapat melihat struk setelah pembayaran dikonfirmasi. Integrasi QRIS sungguhan memerlukan kredensial Midtrans Sandbox serta endpoint callback yang divalidasi.
 
 ## Data produk
 
-Seeder memuat 40 judul yang tercantum di spesifikasi (25 PS3 dan 15 PS4), dengan harga demo Rp45.000 dan stok tidak terbatas. Game dapat ditambahkan ke keranjang berkali-kali dan pembelian tidak mengurangi stok. Teks spesifikasi menyebut 50 judul, tetapi hanya memberikan 40 nama; judul yang tidak tercantum tidak dibuat-buat. Harga dapat disesuaikan dari panel staf.
+Seeder memuat 40 judul yang tercantum di spesifikasi (25 PS3 dan 15 PS4), dengan harga demo Rp45.000. Game ditampilkan sebagai informasi saja beserta platform, tema, dan harga; game tidak dapat dipesan. Teks spesifikasi menyebut 50 judul, tetapi hanya memberikan 40 nama; judul yang tidak tercantum tidak dibuat-buat. Harga dan tema dapat disesuaikan dari panel admin.
 
-Katalog PlayStation terpisah menampilkan PS3 seharga Rp2.500.000 dan PS4 seharga Rp4.800.000, masing-masing dengan stok awal 6 unit. Konsol dapat dibeli sampai stok habis; stoknya dapat diubah dari pengelolaan produk staf tanpa memengaruhi stok game yang tetap tidak terbatas.
+Hanya aksesoris PS yang tersedia untuk dipesan dari katalog. Data konsol PS3/PS4 tetap dapat dikelola admin, tetapi tidak ditampilkan sebagai barang yang dapat dibeli pembeli.
 
-Ringkasan dashboard staf “Stok tersedia” menjumlahkan stok terbatas aksesoris dan konsol PS3/PS4. Game dan jasa tidak dijumlahkan karena stoknya tidak terbatas.
+Ringkasan dashboard admin “Stok tersedia” menjumlahkan stok terbatas aksesoris dan konsol PS3/PS4. Game dan jasa tidak dijumlahkan karena stoknya tidak terbatas.
 
 ## Catatan
 
-- Login staf dilindungi role dan pembatasan percobaan login. Pembeli dapat masuk sebagai tamu; keranjang tersimpan pada session browser.
+- Login admin dilindungi role dan pembatasan percobaan login. Pembeli perlu mendaftar atau masuk sebelum berbelanja; keranjang tersimpan pada session browser.
+- Checkout meminta alamat dan waktu pengantaran yang dijadwalkan oleh pembeli. Jadwal dan alamat tampil di dashboard admin untuk pemrosesan pesanan.
+- Pengantaran dapat dijadwalkan mulai pukul 10:00 sampai 20:00 dengan pilihan slot 2 jam; slot yang sudah lewat pada hari ini tidak tersedia.
+- Panel Pesanan menampilkan jumlah transaksi lunas dan omzet yang dikelompokkan berdasarkan tanggal transaksi; pesanan belum lunas atau dibatalkan tidak dihitung.
 - Total omzet hanya berasal dari transaksi berstatus Lunas.
-- Status staf meliputi Diproses, Siap Diambil, Selesai, dan Dibatalkan. Riwayat stok tersimpan di `stock_logs`.
-- Pelanggan dapat melihat struk, tetapi pencetakan hanya tersedia bagi admin untuk pesanan lunas dari dashboard.
+- Status pesanan meliputi Diproses, Siap Diantar, Dalam Pengantaran, Selesai, dan Dibatalkan. Riwayat stok tersimpan di `stock_logs`.
+- Panel SAW menampilkan prioritas stok dan peringkat pembelian terpisah berdasarkan jumlah unit dari pesanan lunas yang tidak dibatalkan.
+- Pembeli dapat melihat struk setelah pembayaran lunas; pencetakan hanya tersedia bagi admin untuk pesanan lunas dari dashboard.
 - `database/database.sqlite` berisi data lokal. Simpan cadangan file itu secara berkala.
 
 ## Cakupan versi ini
 
-Versi ini siap dijalankan untuk alur katalog → keranjang → checkout → struk serta operasi dasar staf. Fitur ekspor laporan Excel/PDF, grafik penjualan, halaman laporan dengan filter tanggal, pengelolaan/edit/hapus akun staf, dan integrasi Midtrans nyata belum disertakan. VA/QRIS hanya pilihan berlabel DEMO. Produk dapat ditambahkan dan stok dapat disesuaikan dari panel staf; formulir edit/hapus produk belum tersedia di antarmuka.
+Versi ini siap dijalankan untuk alur katalog aksesoris → keranjang → checkout QRIS demo/COD → konfirmasi pembayaran → struk. Game tersedia di bagian informasi saja, sedangkan pengelolaan produk dan stok dilakukan oleh admin. Fitur ekspor laporan Excel/PDF, grafik penjualan, halaman laporan dengan filter tanggal, pengelolaan/edit/hapus akun, dan integrasi Midtrans nyata belum disertakan. Formulir edit/hapus produk belum tersedia di antarmuka.

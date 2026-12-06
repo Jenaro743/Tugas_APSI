@@ -1,9 +1,9 @@
 @extends('layout')
 
-@section('title', 'Dashboard staf')
+@section('title', 'Dashboard admin')
 
 @section('content')
-{{-- DASHBOARD STAF: CSS, navigasi panel, statistik, produk, stok, dan pesanan. --}}
+{{-- Dashboard admin: navigasi panel, statistik, produk, stok, dan pesanan. --}}
 <style>
 .dashboard-shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh;background:#0b0f1a}
 .dashboard-sidebar{position:sticky;top:0;height:100vh;padding:22px 12px 18px;background:#101522;border-right:1px solid #263149}
@@ -29,7 +29,6 @@
 .dashboard-user b{display:block;color:#fff;font-size:13px}
 .avatar{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#1d342d;color:#9cff57;font-weight:800}
 .summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
-.summary-grid.employee{grid-template-columns:repeat(2,minmax(0,1fr))}
 .summary-card{position:relative;overflow:hidden;height:136px;border:1px solid #263149!important;border-radius:10px;padding:18px 20px;background:#131a29!important}
 .summary-card.primary{background:linear-gradient(135deg,#1d342d 0%,#17271f 100%)!important}
 .summary-card .summary-label{display:block;color:#9da8bb;font-size:11px}
@@ -76,7 +75,7 @@
 .profile-menu .dropdown-menu{min-width:190px;padding:8px;border:1px solid #263149;background:#131a29}
 .profile-menu .dropdown-item{border-radius:6px;color:#eef1f7;font-size:13px}
 .profile-menu .dropdown-item:hover{background:#1d342d;color:#9cff57}
-@media(max-width:992px){.dashboard-shell{grid-template-columns:78px minmax(0,1fr)}.dashboard-sidebar{padding-inline:8px}.dashboard-brand{padding-inline:8px}.brand-name,.nav-label{display:none}.dashboard-nav a{justify-content:center;padding:0}.summary-grid,.summary-grid.employee{grid-template-columns:1fr}.summary-card{height:120px}}
+@media(max-width:992px){.dashboard-shell{grid-template-columns:78px minmax(0,1fr)}.dashboard-sidebar{padding-inline:8px}.dashboard-brand{padding-inline:8px}.brand-name,.nav-label{display:none}.dashboard-nav a{justify-content:center;padding:0}.summary-grid{grid-template-columns:1fr}.summary-card{height:120px}}
 @media(max-width:680px){.dashboard-shell{display:block}.dashboard-sidebar{position:relative;height:auto;width:100%;padding:10px}.dashboard-brand{display:none}.dashboard-nav{flex-direction:row;overflow:auto}.dashboard-nav a{min-width:46px}.dashboard-main{padding:18px 12px}.summary-grid{grid-template-columns:1fr}}
 </style>
 
@@ -86,7 +85,6 @@
     <nav class="dashboard-nav">
         <a href="#dashboard-overview" class="active dashboard-link" data-panel="overview"><span class="nav-icon">♙</span><span class="nav-label">Dashboard</span></a>
         <a href="#products-panel" class="dashboard-link" data-panel="product-data" title="Data Produk" aria-label="Data Produk"><span class="nav-icon">▣</span><span class="nav-label">Data Produk</span></a>
-        <a href="#add-product-panel" class="dashboard-link" data-panel="product-create" title="Tambah Produk" aria-label="Tambah Produk"><span class="nav-icon">＋</span><span class="nav-label">Tambah Produk</span></a>
         <a href="#stock-priorities" class="dashboard-link" data-panel="stock"><span class="nav-icon">▤</span><span class="nav-label">Prioritas Pembaruan Stok </span></a>
         <a href="#orders" class="dashboard-link" data-panel="orders"><span class="nav-icon">◫</span><span class="nav-label">Pesanan</span></a>
         <button type="button" class="settings-toggle" aria-expanded="false" aria-controls="settings-subnav">
@@ -137,7 +135,7 @@
         $cards['Omzet hari ini'] = 'Rp ' . number_format($stats['daily_sales'], 0, ',', '.');
     }
 @endphp
-<div class="summary-grid {{ auth()->user()->role === 'employee' ? 'employee' : '' }}">
+<div class="summary-grid">
     <div class="card summary-card primary">
         <span class="summary-label">Generic Playing</span><strong>{{ $cards['Produk'] }}</strong><small>Produk terdaftar</small>
         <div class="mini-bars"><i></i><i></i><i></i><i></i><i></i></div>
@@ -155,17 +153,18 @@
 
 <div class="card dashboard-card dashboard-panel p-3 mb-3" id="stock-priorities" data-dashboard-panel="stock">
     <h4 class="text-white">Prioritas Pembaruan Stok (SAW)</h4>
-    <p class="text-white-50 mb-3">Aksesoris saja. Bobot contoh: stok saat ini (cost) 60%, penjualan lunas (benefit) 40%. Stok 0 mendapat nilai tertinggi pada kriteria stok.</p>
+    <p class="text-white-50 mb-3">Peringkat SAW menggabungkan stok saat ini (cost) 60% dan penjualan lunas (benefit) 40%. Peringkat pembelian dihitung dari jumlah unit terjual; #1 adalah produk yang paling sering dibeli. Stok 0 mendapat nilai tertinggi pada kriteria stok.</p>
     <div class="table-responsive">
         <table class="table table-sm align-middle text-white">
             <thead>
-                <tr><th>Peringkat</th><th>Produk</th><th>Stok saat ini</th><th>Terjual lunas</th><th>Skor SAW</th><th>Perbarui stok (+/-)</th></tr>
+                <tr><th>Peringkat SAW</th><th>Produk</th><th>Peringkat pembelian</th><th>Stok saat ini</th><th>Terjual lunas</th><th>Skor SAW</th><th>Perbarui stok (+/-)</th></tr>
             </thead>
             <tbody>
                 @forelse($stockPriorities as $index => $product)
                     <tr>
                         <td>{{ $index + 1 }}</td>
                         <td>{{ $product->name }}<br><small class="text-white-50">{{ $product->platform }} · {{ $product->category }}</small></td>
+                        <td>{{ $product->purchase_rank === null ? 'Belum terjual' : ($product->purchase_rank === 1 ? '#1 Terlaris' : '#'.$product->purchase_rank) }}</td>
                         <td>{{ $product->stock }}</td>
                         <td>{{ $product->units_sold }} unit</td>
                         <td class="accent fw-bold">{{ number_format($product->saw_score, 4, ',', '.') }}</td>
@@ -178,7 +177,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="text-center text-white-50">Belum ada game atau aksesoris terdaftar.</td></tr>
+                    <tr><td colspan="7" class="text-center text-white-50">Belum ada game atau aksesoris terdaftar.</td></tr>
                 @endforelse
             </tbody>
         </table>
@@ -342,9 +341,26 @@
 
 <div class="card dashboard-card dashboard-panel rounded-4 p-3 mt-3" id="orders" data-dashboard-panel="orders">
     <h4 class="text-white">Pesanan masuk</h4>
+    <h5 class="text-white mt-3">Rekap omzet per tanggal</h5>
+    <div class="table-responsive mb-4">
+        <table class="table table-sm align-middle text-white">
+            <thead><tr><th>Tanggal transaksi</th><th>Transaksi lunas</th><th>Omzet</th></tr></thead>
+            <tbody>
+                @forelse($dailySales as $dailySale)
+                    <tr>
+                        <td>{{ \Illuminate\Support\Carbon::parse($dailySale->sales_date)->format('d/m/Y') }}</td>
+                        <td>{{ number_format($dailySale->transaction_count) }}</td>
+                        <td>Rp {{ number_format($dailySale->revenue, 0, ',', '.') }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="3" class="text-white-50">Belum ada penjualan lunas.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
     <div class="table-responsive">
         <table class="table align-middle text-white">
-            <thead><tr><th>Transaksi</th><th>Pembeli</th><th>Total</th><th>Pembayaran</th><th>Status</th><th>Aksi</th></tr></thead>
+            <thead><tr><th>Transaksi</th><th>Pembeli</th><th>Pengantaran</th><th>Total</th><th>Pembayaran</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
             @foreach($orders as $order)
                 <tr>
@@ -355,6 +371,14 @@
                         @endif
                     </td>
                     <td>{{ $order->customer_name }}<br><small class="text-white">{{ $order->whatsapp }}</small></td>
+                    <td>
+                        @if($order->delivery_at)
+                            {{ $order->delivery_at->format('d/m/Y') }} · {{ $order->delivery_time_range }}<br>
+                            <small class="text-white">{{ $order->delivery_address }}</small>
+                        @else
+                            <span class="text-white-50">Belum dijadwalkan</span>
+                        @endif
+                    </td>
                     <td>Rp {{ number_format($order->total, 0, ',', '.') }}</td>
                     <td>{{ $order->payment_method }}<br>{{ $order->payment_status }}</td>
                     <td>{{ $order->status }}</td>
@@ -363,11 +387,12 @@
                             @csrf
                             <select class="form-select form-select-sm" name="status">
                                 <option @selected($order->status === 'Diproses')>Diproses</option>
-                                <option @selected($order->status === 'Siap Diambil')>Siap Diambil</option>
+                                <option @selected($order->status === 'Siap Diantar')>Siap Diantar</option>
+                                <option @selected($order->status === 'Dalam Pengantaran')>Dalam Pengantaran</option>
                                 <option @selected($order->status === 'Selesai')>Selesai</option>
                                 <option @selected($order->status === 'Dibatalkan')>Dibatalkan</option>
                             </select>
-                                            @if(in_array($order->payment_method, ['COD', 'Virtual Account (DEMO)', 'QRIS (DEMO)'], true))
+                            @if(in_array($order->payment_method, ['COD', 'QRIS (DEMO)'], true))
                                 <label class="small text-white"><input type="checkbox" name="payment_status" value="Lunas" @checked($order->payment_status === 'Lunas')> Lunas</label>
                             @endif
                             <button class="btn btn-sm btn-success">Simpan</button>
@@ -391,7 +416,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
             </div>
             <div class="modal-body text-white-50">
-                Sistem dashboard untuk mengelola katalog produk, stok PlayStation, pesanan, dan akun karyawan.
+                Sistem dashboard admin untuk mengelola katalog produk, stok PlayStation, dan pesanan.
                 <div class="small mt-3">Rexel Games · {{ date('Y') }}</div>
             </div>
         </div>

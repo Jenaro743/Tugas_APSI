@@ -4,7 +4,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-// Pembatas akses: hanya role admin atau employee yang boleh masuk sesuai route.
+// Pembatas akses berdasarkan role yang diizinkan pada route.
 class RoleMiddleware {
     public function handle(Request $request, Closure $next, ...$roles): Response {
         abort_unless($request->user() && in_array($request->user()->role, $roles, true), 403);

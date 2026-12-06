@@ -4,11 +4,10 @@ use App\Models\{Product,User};
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
-// Seeder demo: membuat akun staf, game, konsol, aksesoris, dan jasa awal.
+// Seeder demo: membuat akun admin, game, konsol, aksesoris, dan jasa awal.
 class DatabaseSeeder extends Seeder {
  public function run(): void {
   User::updateOrCreate(['staff_id'=>'ADMIN001'],['name'=>'Administrator Rexel','email'=>'admin@rexel.local','password'=>Hash::make('RexelAdmin123!'),'role'=>'admin','active'=>true]);
-  User::updateOrCreate(['staff_id'=>'KRY001'],['name'=>'Karyawan Demo','email'=>'karyawan@rexel.local','password'=>Hash::make('RexelStaff123!'),'role'=>'employee','active'=>true]);
   $games=['PS3'=>["Grand Theft Auto V","The Last of Us","God of War III","God of War: Ascension","Uncharted: Drake's Fortune","Uncharted 2: Among Thieves","Uncharted 3: Drake's Deception","Red Dead Redemption","Red Dead Redemption: Undead Nightmare","Metal Gear Solid 4: Guns of the Patriots","Batman: Arkham City","Batman: Arkham Asylum","Batman: Arkham Origins","Resident Evil 5","Resident Evil 6","Resident Evil Revelations","Mortal Kombat","Tekken 6","Tekken Tag Tournament 2","Naruto Shippuden: Ultimate Ninja Storm 3","Naruto Shippuden: Ultimate Ninja Storm Revolution","PES 2018","FIFA 19","Need for Speed: Most Wanted","Gran Turismo 6"], 'PS4'=>["God of War (2018)","God of War Ragnarök","Marvel's Spider-Man","Marvel's Spider-Man: Miles Morales","The Last of Us Part II","Ghost of Tsushima","Red Dead Redemption 2","Grand Theft Auto V","Uncharted 4: A Thief's End","Uncharted: The Lost Legacy","Horizon Zero Dawn","Horizon Forbidden West","Days Gone","Bloodborne","Sekiro: Shadows Die Twice"]];
   foreach($games as $platform=>$titles)foreach($titles as $name)Product::firstOrCreate(['name'=>$name,'platform'=>$platform],['category'=>str_contains($name,'FIFA')||str_contains($name,'PES')?'Sports':(str_contains($name,'Resident Evil')?'Horror':'Action'),'description'=>'Game '.$platform.' pilihan Rexel Games. Harga demo dapat disesuaikan melalui dashboard; stok tidak terbatas.','price'=>45000,'stock'=>2147483647]);
   foreach([['name'=>'PlayStation 3','platform'=>'PS3','price'=>2500000],['name'=>'PlayStation 4','platform'=>'PS4','price'=>4800000]] as $console)Product::firstOrCreate(['name'=>$console['name'],'platform'=>$console['platform'],'category'=>'Konsol'],['description'=>'Konsol PlayStation untuk katalog stok Rexel Games.','price'=>$console['price'],'stock'=>6]);
@@ -21,7 +20,7 @@ class DatabaseSeeder extends Seeder {
    ['name'=>'Dock Charging DualShock','category'=>'Charger','description'=>'Dock pengisi daya untuk satu atau dua controller DualShock.'],
    ['name'=>'Kotak Penyimpanan Game PS','category'=>'Storage','description'=>'Kotak penyimpanan game dan aksesoris PS.'],
   ];
-  foreach($accessories as $item)Product::firstOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>0,'stock'=>0]);
+  foreach($accessories as $item)Product::firstOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>30000,'stock'=>5]);
   $accessoriesExtended=[
    ['name'=>'Analog / Karet Stik PS3','category'=>'Sparepart Stik','description'=>'Karet atau tutup analog pengganti untuk stik PS3 DualShock 3.'],
    ['name'=>'Analog / Karet Stik PS4','category'=>'Sparepart Stik','description'=>'Karet atau tutup analog pengganti untuk stik PS4 DualShock 4.'],
@@ -39,7 +38,7 @@ class DatabaseSeeder extends Seeder {
    ['name'=>'Memory Card PS3','category'=>'Storage','description'=>'Media penyimpanan data game untuk PS3.'],
    ['name'=>'Cooling Fan PS4','category'=>'Pendingin','description'=>'Kipas pendingin tambahan untuk konsol PS4.'],
   ];
-  foreach($accessoriesExtended as $item)Product::firstOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>0,'stock'=>0]);
+  foreach($accessoriesExtended as $item)Product::firstOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>30000,'stock'=>5]);
   $services=[
    ['name'=>'Jasa Benarkan PS3','category'=>'Repair Konsol','description'=>'Pemeriksaan dan perbaikan kerusakan umum konsol PS3.'],
    ['name'=>'Jasa Benarkan PS4','category'=>'Repair Konsol','description'=>'Pemeriksaan dan perbaikan kerusakan umum konsol PS4.'],

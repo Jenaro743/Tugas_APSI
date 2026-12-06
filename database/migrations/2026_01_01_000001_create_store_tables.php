@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 // MIGRASI UTAMA: membuat tabel produk, pesanan, item pesanan, dan riwayat stok.
 return new class extends Migration {
  public function up(): void {
-  Schema::table('users', function(Blueprint $t){$t->string('staff_id')->nullable()->unique();$t->string('role')->default('employee');$t->boolean('active')->default(true);});
+  Schema::table('users', function(Blueprint $t){$t->string('staff_id')->nullable()->unique();$t->string('role')->default('customer');$t->boolean('active')->default(true);});
   Schema::create('products',function(Blueprint $t){$t->id();$t->string('name');$t->string('platform',10);$t->string('category')->default('Action');$t->text('description')->nullable();$t->unsignedInteger('price')->default(0);$t->unsignedInteger('stock')->default(0);$t->string('image')->nullable();$t->timestamps();});
   Schema::create('orders',function(Blueprint $t){$t->id();$t->string('number')->unique();$t->string('customer_name');$t->string('whatsapp');$t->unsignedInteger('total');$t->string('payment_method');$t->string('payment_status')->default('Belum Dibayar');$t->string('status')->default('Menunggu');$t->foreignId('user_id')->nullable()->constrained()->nullOnDelete();$t->timestamps();});
   Schema::create('order_items',function(Blueprint $t){$t->id();$t->foreignId('order_id')->constrained()->cascadeOnDelete();$t->foreignId('product_id')->nullable()->constrained()->nullOnDelete();$t->string('product_name');$t->string('platform');$t->unsignedInteger('quantity');$t->unsignedInteger('unit_price');$t->unsignedInteger('subtotal');});
