@@ -26,12 +26,6 @@
                 <button class="btn btn-success w-100 mt-4">Masuk</button>
             </form>
 
-            <div class="border-top border-secondary mt-4 pt-3">
-                <h3 class="h6 fw-bold">Akun demo admin</h3>
-                <div class="small text-muted">
-                    <div><strong class="text-white">Admin</strong> · ID: <code>ADMIN001</code> · Email: <code>admin@rexel.local</code><br>Password: <code>RexelAdmin123!</code></div>
-                </div>
-            </div>
         </div>
 
     </div>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
+  <rect width="600" height="400" fill="#172033"/>
+  <path d="M130 105h300l70 75v125H130z" fill="#303d55" stroke="#9cff57" stroke-width="8"/>
+  <path d="M430 180h70l-70 75z" fill="#101522"/>
+  <rect x="180" y="145" width="210" height="10" rx="5" fill="#9cff57"/>
+  <rect x="205" y="220" width="160" height="38" rx="19" fill="#101522"/>
+  <text x="300" y="348" fill="#eef1f7" text-anchor="middle" font-family="Arial" font-size="38" font-weight="bold">PLAYSTATION 4</text>
+</svg>

@@ -23,7 +23,6 @@ Route::middleware(['auth', 'role:customer'])->group(function () {
     Route::get('/orders', [StoreController::class, 'customerOrders'])->name('customer.orders');
     Route::get('/cart', [StoreController::class, 'cart'])->name('cart');
     Route::post('/cart/{product}', [StoreController::class, 'addCart'])->name('cart.add');
-    Route::patch('/cart/{product}', [StoreController::class, 'updateCart'])->name('cart.update');
     Route::delete('/cart/{product}', [StoreController::class, 'removeCart'])->name('cart.remove');
     Route::post('/checkout', [StoreController::class, 'checkout'])->name('checkout');
     Route::get('/payment/{order}', [StoreController::class, 'payment'])->name('payment');

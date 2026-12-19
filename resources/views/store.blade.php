@@ -4,11 +4,11 @@
 
 @section('content')
 <section class="hero mb-5">
-    <span class="pill">AKSESORIS PS · INFORMASI GAME PS3 & PS4</span>
-    <h1 class="display-5 fw-bold mt-3 text-white">Aksesoris PlayStation<br><span class="accent">dan informasi game.</span></h1>
-    <p class="text-white-50 fs-5 mt-3">Pesan aksesoris pilihan dan lihat daftar game beserta harga serta temanya.</p>
+    <span class="pill">AKSESORIS PS · PLAYSTATION</span>
+    <h1 class="display-5 fw-bold mt-3 text-white">Aksesoris dan<br><span class="accent">PlayStation.</span></h1>
+    <p class="text-white-50 fs-5 mt-3">Temukan aksesoris pilihan dan konsol PlayStation yang tersedia.</p>
     <a class="btn btn-success btn-lg mt-3 me-2" href="#accessories">Belanja aksesoris</a>
-    <a class="btn btn-outline-light btn-lg mt-3" href="#games">Lihat informasi game</a>
+    <a class="btn btn-outline-light btn-lg mt-3" href="#consoles">Lihat PlayStation</a>
 </section>
 
 <form class="row g-2 mb-5">
@@ -26,9 +26,17 @@
     </div>
     <div class="row g-3">
         @forelse($accessories as $product)
-            <div class="col-6 col-md-4 col-xl-3">
+            <div class="col-12 col-sm-6 col-md-4 col-xl-3">
                 <div class="card h-100 rounded-4 overflow-hidden">
-                    <img class="w-100 product-img" src="{{ $product->image ? asset('storage/'.$product->image) : 'https://placehold.co/600x400/172033/9cff57?text='.urlencode($product->platform) }}" alt="{{ $product->name }}">
+                    @php
+                        $storedImage = $product->image && !str_starts_with($product->image, 'images/')
+                            ? public_path('storage/'.$product->image)
+                            : null;
+                        $imageUrl = $storedImage && is_file($storedImage)
+                            ? asset('storage/'.$product->image)
+                            : asset('images/products/accessory.svg');
+                    @endphp
+                    <img class="w-100 product-img" src="{{ $imageUrl }}" alt="{{ $product->name }}">
                     <div class="card-body d-flex flex-column">
                         <div>
                             <span class="badge badge-soft">Aksesoris PS</span>
@@ -67,32 +75,52 @@
     @endif
 </section>
 
-<section class="mb-5" id="games">
+<section class="mb-5" id="consoles">
     <div class="mb-3">
         <div class="accent small fw-bold">PS3 & PS4</div>
-        <h2 class="fw-bold mb-0 text-white">Informasi Game</h2>
-        <p class="text-white-50 mt-2 mb-0">Daftar berikut hanya untuk informasi. Game tidak dapat dipesan.</p>
+        <h2 class="fw-bold mb-0 text-white">Katalog PlayStation</h2>
+        <p class="text-white-50 mt-2 mb-0">Pilih konsol PlayStation untuk dimasukkan ke keranjang.</p>
     </div>
-    <form class="row g-2 mb-3">
-        <div class="col-md-10"><input class="form-control" name="game_q" value="{{ request('game_q') }}" placeholder="Cari nama game, tema, atau platform..."></div>
-        <div class="col-md-2"><button class="btn btn-success w-100">Cari game</button></div>
-    </form>
-    <div class="table-responsive">
-        <table class="table align-middle text-white">
-            <thead><tr><th>Nama game</th><th>Platform</th><th>Tema</th><th>Harga</th></tr></thead>
-            <tbody>
-                @forelse($games as $game)
-                    <tr>
-                        <td>{{ $game->name }}</td>
-                        <td>{{ $game->platform }}</td>
-                        <td>{{ $game->category }}</td>
-                        <td>{{ $game->price > 0 ? 'Rp '.number_format($game->price, 0, ',', '.') : 'Harga belum diatur' }}</td>
-                    </tr>
-                @empty
-                    <tr><td colspan="4" class="text-center text-white-50 py-4">Belum ada informasi game yang cocok dengan pencarian.</td></tr>
-                @endforelse
-            </tbody>
-        </table>
+    <div class="row g-3">
+        @forelse($consoles as $console)
+            <div class="col-12 col-sm-6">
+                <div class="card rounded-4 p-4 h-100">
+                    @php
+                        $storedConsoleImage = $console->image && !str_starts_with($console->image, 'images/')
+                            ? public_path('storage/'.$console->image)
+                            : null;
+                        $consoleImageUrl = $storedConsoleImage && is_file($storedConsoleImage)
+                            ? asset('storage/'.$console->image)
+                            : asset($console->image && str_starts_with($console->image, 'images/') ? $console->image : 'images/products/'.strtolower($console->platform).'.svg');
+                    @endphp
+                    <img class="w-100 rounded-3 mb-3 product-img" style="height:210px" src="{{ $consoleImageUrl }}" alt="{{ $console->name }}">
+                    <div class="d-flex justify-content-between">
+                        <span class="badge badge-soft">{{ $console->platform }}</span>
+                    </div>
+                    <h3 class="mt-3 text-white">{{ $console->name }}</h3>
+                    <p class="text-white-50">{{ $console->description }}</p>
+                    <div class="d-flex justify-content-between align-items-center mt-auto mb-3">
+                        <strong class="accent">Rp {{ number_format($console->price, 0, ',', '.') }}</strong>
+                        <small class="text-white-50">Stok {{ $console->stock }}</small>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-sm btn-outline-light flex-fill" href="{{ route('product', $console) }}">Detail</a>
+                        @if($console->price > 0 && $console->stock > 0 && auth()->check() && auth()->user()->role === 'customer')
+                            <form method="post" action="{{ route('cart.add', $console) }}" class="flex-fill">
+                                @csrf
+                                <button class="btn btn-sm btn-success w-100">+ Keranjang</button>
+                            </form>
+                        @elseif($console->price > 0 && $console->stock > 0)
+                            <a class="btn btn-sm btn-success flex-fill" href="{{ route('login') }}">Masuk sebagai pembeli</a>
+                        @else
+                            <button class="btn btn-sm btn-secondary flex-fill" disabled>Tidak tersedia</button>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        @empty
+            <div class="col"><div class="card p-5 text-center text-white-50">Belum ada PlayStation yang tersedia.</div></div>
+        @endforelse
     </div>
 </section>
 @endsection

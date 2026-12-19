@@ -53,7 +53,7 @@ class ExampleTest extends TestCase
         $this->actingAs($customer)->post(route('cart.add', $product))->assertRedirect();
         $this->get(route('cart'))
             ->assertSee('Bayar di tempat (COD)')
-            ->assertSee('QRIS (DEMO)');
+            ->assertSee('QRIS');
         $this->post(route('checkout'), array_merge($this->checkoutData(), [
             'payment_method' => 'COD',
         ]))->assertRedirect(route('customer.orders'));
@@ -104,7 +104,7 @@ class ExampleTest extends TestCase
             'delivery_address' => 'Jl. Merdeka No. 10, Jakarta',
             'delivery_date' => now('Asia/Jakarta')->addDay()->toDateString(),
             'delivery_slot' => '10',
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
         ];
     }
 
@@ -143,12 +143,12 @@ class ExampleTest extends TestCase
         $response = $this->post(route('checkout'), $checkoutData);
 
         $order = Order::firstOrFail();
-        $response->assertRedirect(route('receipt', $order));
+        $response->assertRedirect(route('payment', $order));
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
             'total' => 12000,
-            'payment_method' => 'QRIS (DEMO)',
-            'payment_status' => 'Lunas',
+            'payment_method' => 'QRIS',
+            'payment_status' => 'Belum Dibayar',
             'delivery_address' => 'Jl. Merdeka No. 10, Jakarta',
             'delivery_at' => $checkoutData['delivery_date'].' 10:00:00',
             'user_id' => $customer->id,
@@ -201,86 +201,55 @@ class ExampleTest extends TestCase
         }
     }
 
-    public function test_seeded_games_are_informational_and_not_orderable(): void
+    public function test_seeded_games_are_removed(): void
     {
         $this->seed(DatabaseSeeder::class);
-
-        $games = Product::whereIn('platform', ['PS3', 'PS4'])
-            ->where('category', '!=', 'Konsol')
-            ->get();
-
-        $this->assertCount(40, $games);
-        $this->assertSame(0, $games->filter(
-            fn (Product $game) => $game->price !== 45000 || $game->stock !== 2147483647,
-        )->count());
-
-        $product = $games->firstOrFail();
-        $this->actingAs($this->createCustomer());
-        $this->get(route('home'))
-            ->assertOk()
-            ->assertSee('Informasi Game')
-            ->assertSee($product->name)
-            ->assertSee($product->category)
-            ->assertSee('Rp 45.000')
-            ->assertDontSee(route('cart.add', $product));
-        $this->post(route('cart.add', $product))->assertSessionHasErrors('cart');
-        $this->assertSame([], session('cart', []));
+        $this->assertCount(0, Product::whereIn('platform', ['PS3', 'PS4'])->where('category', '!=', 'Konsol')->get());
+        $this->get(route('home'))->assertOk()->assertDontSee('Informasi Game');
     }
 
-    public function test_buyer_catalog_only_offers_accessories_and_lists_games_as_information(): void
+    public function test_buyer_catalog_only_offers_accessories_and_playstation(): void
     {
         $this->seed(DatabaseSeeder::class);
 
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('Katalog Aksesoris')
-            ->assertSee('Informasi Game')
-            ->assertSee('Grand Theft Auto V')
-            ->assertDontSee('Katalog PlayStation');
+            ->assertSee('Katalog PlayStation')
+            ->assertDontSee('Informasi Game');
 
         $consoles = Product::where('category', 'Konsol')->get();
-        $this->assertCount(2, $consoles);
-        $this->assertSame([6, 6], $consoles->sortBy('platform')->pluck('stock')->values()->all());
-        $this->assertSame([2500000, 4800000], $consoles->sortBy('platform')->pluck('price')->values()->all());
+        $this->assertCount(5, $consoles);
+        $this->assertSame([3, 3, 3, 3, 3], $consoles->sortBy('platform')->pluck('stock')->values()->all());
+        $this->assertSame([1350000, 1950000, 2150000, 2850000, 3250000], $consoles->sortBy('platform')->sortBy('price')->pluck('price')->values()->all());
     }
 
-    public function test_game_information_can_be_searched_by_title_theme_or_platform(): void
+    public function test_game_information_is_not_available(): void
     {
-        Product::create([
-            'name' => 'Game Misteri',
-            'platform' => 'PS4',
-            'category' => 'Horror',
-            'price' => 65000,
-            'stock' => 2147483647,
-        ]);
-        Product::create([
-            'name' => 'Game Balapan',
-            'platform' => 'PS3',
-            'category' => 'Racing',
-            'price' => 45000,
-            'stock' => 2147483647,
-        ]);
-
-        $this->get(route('home', ['game_q' => 'Horror']))
-            ->assertOk()
-            ->assertSee('Game Misteri')
-            ->assertSee('Horror')
-            ->assertDontSee('Game Balapan')
-            ->assertSee('Cari game')
-            ->assertDontSee('Harga maksimal');
-        $this->get(route('home', ['game_q' => 'PS3']))
-            ->assertSee('Game Balapan')
-            ->assertDontSee('Game Misteri');
+        $this->get(route('home'))->assertOk()->assertDontSee('Informasi Game')->assertDontSee('Cari game');
     }
 
-    public function test_consoles_cannot_be_added_to_a_buyer_cart(): void
+    public function test_consoles_can_be_ordered_and_stock_is_decremented(): void
     {
         $this->seed(DatabaseSeeder::class);
         $console = Product::where('name', 'PlayStation 3')->firstOrFail();
+        $customer = $this->createCustomer();
 
-        $this->actingAs($this->createCustomer());
-        $this->post(route('cart.add', $console))->assertSessionHasErrors('cart');
-        $this->assertSame([], session('cart', []));
+        $this->actingAs($customer);
+        $this->get(route('home'))->assertOk()->assertSee(route('cart.add', $console));
+        $this->get(route('product', $console))->assertOk()->assertSee('Tambah ke keranjang');
+        $this->post(route('cart.add', $console))->assertRedirect();
+        $this->get(route('cart'))
+            ->assertOk()
+            ->assertSee($console->name)
+            ->assertSee('Rp 1.350.000');
+
+        $this->post(route('checkout'), array_merge($this->checkoutData(), ['payment_method' => 'COD']))
+            ->assertRedirect(route('customer.orders'));
+
+        $this->assertDatabaseHas('products', ['id' => $console->id, 'stock' => 2]);
+        $this->assertDatabaseHas('orders', ['user_id' => $customer->id, 'total' => 1350000]);
+        $this->assertDatabaseHas('order_items', ['product_id' => $console->id, 'quantity' => 1]);
     }
 
     public function test_games_are_information_only_and_cannot_be_ordered_even_by_direct_checkout(): void
@@ -300,7 +269,6 @@ class ExampleTest extends TestCase
             ->assertSee('Tema Action')
             ->assertDontSee('Tambah ke keranjang');
         $this->post(route('cart.add', $game))->assertSessionHasErrors('cart');
-        $this->patch(route('cart.update', $game), ['quantity' => 3])->assertSessionHasErrors('cart');
         $this->withSession(['cart' => [$game->id => 1]])
             ->post(route('checkout'), $this->checkoutData())
             ->assertSessionHasErrors('cart');
@@ -309,7 +277,7 @@ class ExampleTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $game->id, 'stock' => 1]);
     }
 
-    public function test_new_game_products_are_saved_with_unlimited_stock(): void
+    public function test_new_playstation_products_are_saved_as_console_stock(): void
     {
         $admin = User::create([
             'name' => 'Admin Game',
@@ -321,17 +289,19 @@ class ExampleTest extends TestCase
         ]);
 
         $this->actingAs($admin)->post(route('products.create'), [
-            'name' => 'Game Baru',
+            'name' => 'PlayStation Baru',
             'platform' => 'PS3',
             'category' => 'Action',
             'price' => 45000,
+            'stock' => 3,
         ])->assertRedirect();
 
         $this->assertDatabaseHas('products', [
-            'name' => 'Game Baru',
+            'name' => 'PlayStation Baru',
             'platform' => 'PS3',
+            'category' => 'Konsol',
             'price' => 45000,
-            'stock' => 2147483647,
+            'stock' => 3,
         ]);
     }
 
@@ -387,7 +357,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Test',
             'whatsapp' => '08123456789',
             'total' => 100000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -404,15 +374,15 @@ class ExampleTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('Katalog Aksesoris')
-            ->assertSee('Informasi Game')
-            ->assertDontSee('Rekomendasi Game (SAW)');
+            ->assertSee('Katalog PlayStation')
+            ->assertDontSee('Informasi Game');
         $this->get('/recommendations')->assertNotFound();
 
         $response = $this->actingAs($admin)->get(route('dashboard'));
         $response
             ->assertOk()
             ->assertSee('Stok tersedia')
-            ->assertSee('37 unit')
+            ->assertSee('70 unit')
             ->assertSee('Prioritas Pembaruan Stok (SAW)')
             ->assertSee('Data Produk')
             ->assertSee('Tambah Produk')
@@ -484,8 +454,9 @@ class ExampleTest extends TestCase
 
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee('ADMIN001')
-            ->assertSee('admin@rexel.local')
+            ->assertDontSee('Akun demo admin')
+            ->assertDontSee('admin@rexel.local')
+            ->assertDontSee('RexelAdmin123!')
             ->assertDontSee('KRY001')
             ->assertDontSee('karyawan@rexel.local');
 
@@ -499,13 +470,6 @@ class ExampleTest extends TestCase
 
     public function test_a_buyer_can_register_and_sign_in_directly_to_the_storefront(): void
     {
-        $game = Product::create([
-            'name' => 'Game untuk informasi',
-            'platform' => 'PS4',
-            'category' => 'Action',
-            'price' => 45000,
-            'stock' => 2147483647,
-        ]);
         $accessory = Product::create([
             'name' => 'Aksesoris untuk dibeli',
             'platform' => 'Aksesoris',
@@ -537,12 +501,9 @@ class ExampleTest extends TestCase
         $this->assertAuthenticatedAs($customer);
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Game untuk informasi')
-            ->assertSee('Action')
             ->assertSee('Aksesoris untuk dibeli')
             ->assertSee('+ Keranjang')
             ->assertSee(route('cart.add', $accessory))
-            ->assertDontSee(route('cart.add', $game))
             ->assertSee(route('customer.orders'))
             ->assertSee(route('cart'));
         $this->get(route('dashboard'))->assertRedirect(route('customer.orders'));
@@ -627,7 +588,7 @@ class ExampleTest extends TestCase
         $this->get(route('home'))
             ->assertOk()
             ->assertSee('Katalog Aksesoris')
-            ->assertSee('Informasi Game')
+            ->assertSee('Katalog PlayStation')
             ->assertDontSee('Katalog Jasa')
             ->assertDontSee('Jasa yang tidak tampil');
     }
@@ -689,7 +650,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Hari Ini',
             'whatsapp' => '08111111111',
             'total' => 12000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -698,7 +659,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Batal',
             'whatsapp' => '08222222222',
             'total' => 90000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Lunas',
             'status' => 'Dibatalkan',
         ]);
@@ -707,7 +668,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Belum Lunas',
             'whatsapp' => '08333333333',
             'total' => 80000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
         ]);
@@ -716,7 +677,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Kemarin',
             'whatsapp' => '08444444444',
             'total' => 70000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -771,7 +732,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Lunas',
             'whatsapp' => '08111111111',
             'total' => 45000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
         ]);
@@ -780,7 +741,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan Belum Lunas',
             'whatsapp' => '08222222222',
             'total' => 45000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
         ]);
@@ -835,7 +796,7 @@ class ExampleTest extends TestCase
             'customer_name' => $customer->name,
             'whatsapp' => '08333333333',
             'total' => 45000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Lunas',
             'status' => 'Selesai',
             'user_id' => $customer->id,
@@ -856,7 +817,7 @@ class ExampleTest extends TestCase
             ->assertSee('image/jpeg');
     }
 
-    public function test_qris_checkout_is_immediately_paid_and_receipt_can_be_downloaded(): void
+    public function test_qris_checkout_displays_payment_page_before_receipt_can_be_downloaded(): void
     {
         $customer = $this->createCustomer();
         $product = Product::create([
@@ -869,20 +830,19 @@ class ExampleTest extends TestCase
 
         $this->actingAs($customer)->post(route('cart.add', $product))->assertRedirect();
         $this->post(route('checkout'), array_merge($this->checkoutData(), [
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
         ]))->assertRedirect();
 
         $order = Order::firstOrFail();
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
-            'payment_method' => 'QRIS (DEMO)',
-            'payment_status' => 'Lunas',
+            'payment_method' => 'QRIS',
+            'payment_status' => 'Belum Dibayar',
         ]);
-        $this->get(route('receipt', $order))
+        $this->get(route('payment', $order))
             ->assertOk()
-            ->assertSee('Lunas')
-            ->assertSee('Download Struk')
-            ->assertDontSee('Cetak struk');
+            ->assertSee('Selesaikan pembayaran')
+            ->assertSee('qris-payment.jpeg');
     }
 
     public function test_customer_can_view_receipt_after_qris_payment_is_confirmed(): void
@@ -901,7 +861,7 @@ class ExampleTest extends TestCase
             'customer_name' => 'Pelanggan QRIS',
             'whatsapp' => '08111111111',
             'total' => 50000,
-            'payment_method' => 'QRIS (DEMO)',
+            'payment_method' => 'QRIS',
             'payment_status' => 'Belum Dibayar',
             'status' => 'Menunggu',
             'user_id' => $customer->id,

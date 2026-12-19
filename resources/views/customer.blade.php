@@ -23,7 +23,7 @@
                 </div>
                 @if($order->payment_status === 'Lunas' || $order->payment_method === 'COD')
                     <a href="{{ route('receipt',$order) }}" class="btn btn-sm btn-outline-light align-self-center">Lihat struk</a>
-                @elseif($order->payment_method === 'QRIS (DEMO)')
+                @elseif($order->payment_method === 'QRIS')
                     <a href="{{ route('payment',$order) }}" class="btn btn-sm btn-success align-self-center">Bayar QRIS</a>
                 @else
                     <span class="badge badge-soft align-self-center">Bayar di tempat</span>
@@ -47,24 +47,20 @@
         @foreach($cart as $id=>$qty)
             <?php $product = \App\Models\Product::find($id); ?>
             @if($product)
-                <?php $isAccessory = $product->platform === 'Aksesoris'; ?>
-                <?php if ($isAccessory) $sum += $product->price * $qty; ?>
-                <div class="d-flex align-items-center gap-3 border-bottom border-secondary py-2">
+                <?php $isOrderable = $product->platform === 'Aksesoris' || (in_array($product->platform, ['PS3', 'PS4'], true) && strcasecmp(trim($product->category), 'Konsol') === 0); ?>
+                <?php if ($isOrderable) $sum += $product->price * $qty; ?>
+                <div class="cart-item d-flex align-items-center gap-3 border-bottom border-secondary py-2">
                     <div class="flex-grow-1 text-white">
                         {{ $product->name }}
-                        @if($isAccessory)
+                        @if($isOrderable)
                             <span class="text-white-50">· Rp {{ number_format($product->price,0,',','.') }}</span>
                             <small class="text-white-50">· Stok {{ $product->stock }}</small>
                         @else
                             <span class="badge text-bg-secondary">Informasi saja — tidak dapat dipesan</span>
                         @endif
                     </div>
-                    @if($isAccessory)
-                        <form method="post" action="{{ route('cart.update',$product) }}" class="d-flex gap-2">
-                            @csrf @method('PATCH')
-                            <input class="form-control" style="width:86px" name="quantity" type="number" min="1" max="{{ $product->stock }}" value="{{ $qty }}">
-                            <button class="btn btn-sm btn-outline-light">Ubah</button>
-                        </form>
+                    @if($isOrderable)
+                        <span class="text-white-50 small">Jumlah: {{ $qty }}</span>
                     @endif
                     <form method="post" action="{{ route('cart.remove',$product) }}">
                         @csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger">Hapus</button>
@@ -93,7 +89,7 @@
                 <div class="col-md-5">
                     <label class="form-label">Metode pembayaran</label>
                     <select class="form-select" name="payment_method" required>
-                        <option value="QRIS (DEMO)">QRIS (DEMO)</option>
+                        <option value="QRIS">QRIS</option>
                         <option value="COD">Bayar di tempat (COD)</option>
                     </select>
                 </div>

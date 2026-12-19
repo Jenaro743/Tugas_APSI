@@ -75,8 +75,42 @@
 .profile-menu .dropdown-menu{min-width:190px;padding:8px;border:1px solid #263149;background:#131a29}
 .profile-menu .dropdown-item{border-radius:6px;color:#eef1f7;font-size:13px}
 .profile-menu .dropdown-item:hover{background:#1d342d;color:#9cff57}
-@media(max-width:992px){.dashboard-shell{grid-template-columns:78px minmax(0,1fr)}.dashboard-sidebar{padding-inline:8px}.dashboard-brand{padding-inline:8px}.brand-name,.nav-label{display:none}.dashboard-nav a{justify-content:center;padding:0}.summary-grid{grid-template-columns:1fr}.summary-card{height:120px}}
-@media(max-width:680px){.dashboard-shell{display:block}.dashboard-sidebar{position:relative;height:auto;width:100%;padding:10px}.dashboard-brand{display:none}.dashboard-nav{flex-direction:row;overflow:auto}.dashboard-nav a{min-width:46px}.dashboard-main{padding:18px 12px}.summary-grid{grid-template-columns:1fr}}
+@media(max-width:992px){.dashboard-shell{grid-template-columns:185px minmax(0,1fr)}.dashboard-sidebar{padding-inline:8px}.dashboard-brand{padding-inline:8px}.dashboard-nav a,.settings-toggle{padding-inline:9px;font-size:11px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.summary-card{height:120px}}
+@media(max-width:680px){
+    .dashboard-shell{display:block}
+    .dashboard-sidebar{position:relative;height:auto;width:100%;padding:9px}
+    .dashboard-brand{display:none}
+    .dashboard-nav{flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:6px;padding-bottom:3px;scrollbar-width:thin}
+    .dashboard-nav>a,.dashboard-nav>.settings-toggle{flex:0 0 auto;min-width:max-content;justify-content:flex-start;height:42px;padding:0 12px}
+    .dashboard-nav .nav-label{display:inline}
+    .dashboard-nav .nav-icon{width:auto}
+    .settings-subnav{flex:0 0 auto;padding:0}
+    .settings-subnav.open{flex-direction:row}
+    .settings-subnav form{flex:0 0 auto}
+    .dashboard-main{padding:18px 12px}
+    .dashboard-topbar{align-items:flex-start;gap:14px;flex-wrap:wrap}
+    .dashboard-topbar h1{font-size:clamp(19px,5vw,24px)}
+    .dashboard-user{margin-left:auto}
+    .summary-grid{grid-template-columns:1fr}
+    .summary-card{height:112px}
+    .dashboard-section{padding:14px!important}
+    .section-heading{align-items:flex-start;flex-wrap:wrap}
+    .section-heading h2{font-size:18px}
+    .product-form-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+    .product-form-field.full-width{grid-column:auto}
+    .product-form-actions{justify-content:stretch}
+    .product-form-actions .btn{flex:1}
+    .product-actions{flex-wrap:wrap}
+    .product-actions .btn,.product-actions form{flex:1}
+    .product-actions form .btn{width:100%}
+}
+@media(max-width:400px){
+    .dashboard-main{padding:14px 8px}
+    .dashboard-nav>a,.dashboard-nav>.settings-toggle{padding-inline:9px;font-size:10px}
+    .section-count{font-size:11px}
+    .dashboard-user{font-size:11px}
+    .dashboard-user b{font-size:12px}
+}
 </style>
 
 <div class="dashboard-shell">
@@ -204,12 +238,12 @@
             </thead>
             <tbody>
             @forelse($products as $product)
-                @php($unlimitedStock = $product->platform === 'Jasa' || (in_array($product->platform, ['PS3', 'PS4'], true) && strcasecmp(trim($product->category), 'Konsol') !== 0))
+                @php($unlimitedStock = false)
                 <tr>
                     <td><span class="product-name">{{ $product->name }}</span></td>
                     <td>{{ $product->platform }}<span class="product-meta">{{ $product->category }}</span></td>
-                    <td>{{ $product->platform === 'Jasa' ? 'Tanpa harga' : 'Rp '.number_format($product->price, 0, ',', '.') }}</td>
-                    <td><span class="stock-pill">{{ $unlimitedStock ? 'Tak terbatas' : $product->stock.' unit' }}</span></td>
+                    <td>Rp {{ number_format($product->price, 0, ',', '.') }}</td>
+                    <td><span class="stock-pill">{{ $product->stock.' unit' }}</span></td>
                     <td>
                         <div class="product-actions">
                             <button type="button" class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#editProduct{{ $product->id }}">Edit</button>
@@ -248,7 +282,6 @@
                     <option value="PS3">PS3</option>
                     <option value="PS4">PS4</option>
                     <option value="Aksesoris">Aksesoris PS</option>
-                    <option value="Jasa">Jasa Repair</option>
                 </select>
             </div>
             <div class="product-form-field">
@@ -261,8 +294,8 @@
             </div>
             <div class="product-form-field" id="create-stock">
                 <label class="form-label" for="create-stock-input">Stok unit *</label>
-                <input id="create-stock-input" name="stock" type="number" min="0" class="form-control" placeholder="Contoh: 10" style="display:none" disabled>
-                <span data-unlimited-stock class="form-text">Stok tak terbatas untuk game dan jasa.</span>
+                <input id="create-stock-input" name="stock" type="number" min="0" class="form-control" value="3" required>
+                <span data-unlimited-stock class="form-text" style="display:none"></span>
             </div>
             <div class="product-form-field full-width">
                 <label class="form-label" for="create-description">Deskripsi</label>
@@ -282,7 +315,7 @@
 </section>
 
 @foreach($products as $product)
-@php($unlimitedStock = $product->platform === 'Jasa' || (in_array($product->platform, ['PS3', 'PS4'], true) && strcasecmp(trim($product->category), 'Konsol') !== 0))
+@php($unlimitedStock = false)
 <div class="modal fade" id="editProduct{{ $product->id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
@@ -305,21 +338,20 @@
                                 <option value="PS3" @selected($product->platform === 'PS3')>PS3</option>
                                 <option value="PS4" @selected($product->platform === 'PS4')>PS4</option>
                                 <option value="Aksesoris" @selected($product->platform === 'Aksesoris')>Aksesoris PS</option>
-                                <option value="Jasa" @selected($product->platform === 'Jasa')>Jasa Repair</option>
                             </select>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label text-white">Kategori</label>
                             <input class="form-control" name="category" value="{{ $product->category }}" oninput="toggleProductFields(this.form,'edit{{ $product->id }}')" required>
                         </div>
-                        <div class="col-md-4" id="edit{{ $product->id }}-price" @if($product->platform==='Jasa') style="display:none" @endif>
+                        <div class="col-md-4" id="edit{{ $product->id }}-price">
                             <label class="form-label text-white">Harga</label>
-                            <input class="form-control" name="price" type="number" min="{{ in_array($product->platform, ['PS3', 'PS4'], true) && strcasecmp(trim($product->category), 'Konsol') !== 0 ? 1 : 0 }}" value="{{ $product->price }}" @if($product->platform!=='Jasa') required @endif>
+                            <input class="form-control" name="price" type="number" min="0" value="{{ $product->price }}" required>
                         </div>
                         <div class="col-md-4" id="edit{{ $product->id }}-stock">
                             <label class="form-label text-white">Stok unit</label>
                             <input class="form-control" name="stock" type="number" min="0" value="{{ $product->stock }}" @if($unlimitedStock) style="display:none" disabled @else required @endif>
-                            <span data-unlimited-stock class="form-text text-white-50" @unless($unlimitedStock) style="display:none" @endunless>Stok tak terbatas untuk game dan jasa</span>
+                            <span data-unlimited-stock class="form-text text-white-50" style="display:none"></span>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label text-white">Foto baru</label>
@@ -391,7 +423,7 @@
                                 <option @selected($order->status === 'Selesai')>Selesai</option>
                                 <option @selected($order->status === 'Dibatalkan')>Dibatalkan</option>
                             </select>
-                            @if(in_array($order->payment_method, ['COD', 'QRIS (DEMO)'], true))
+                            @if(in_array($order->payment_method, ['COD', 'QRIS'], true))
                                 <label class="small text-white"><input type="checkbox" name="payment_status" value="Lunas" @checked($order->payment_status === 'Lunas')> Lunas</label>
                             @endif
                             <button class="btn btn-sm btn-success">Simpan</button>
@@ -463,31 +495,27 @@ if (createProductForm) {
 
 function toggleProductFields(form, suffix) {
     const platform = form.querySelector('[name="platform"]').value;
-    const category = form.querySelector('[name="category"]').value.trim().toLowerCase();
-    const isService = platform === 'Jasa';
     const isPlaystation = platform === 'PS3' || platform === 'PS4';
-    const isGame = isPlaystation && category !== 'konsol';
-    const unlimitedStock = isService || isGame;
     const price = document.getElementById(suffix + '-price');
     const stock = document.getElementById(suffix + '-stock');
     if (price) {
-        price.style.display = isService ? 'none' : '';
         const priceInput = price.querySelector('input');
         if (priceInput) {
-            priceInput.required = !isService;
-            priceInput.min = isGame ? '1' : '0';
+            priceInput.required = true;
+            priceInput.min = '0';
         }
     }
     if (stock) {
         const stockInput = stock.querySelector('input');
         const unlimitedStockMessage = stock.querySelector('[data-unlimited-stock]');
         if (stockInput) {
-            stockInput.style.display = unlimitedStock ? 'none' : '';
-            stockInput.required = !unlimitedStock;
-            stockInput.disabled = unlimitedStock;
+            stockInput.style.display = '';
+            stockInput.required = true;
+            stockInput.disabled = false;
         }
-        if (unlimitedStockMessage) unlimitedStockMessage.style.display = unlimitedStock ? '' : 'none';
+        if (unlimitedStockMessage) unlimitedStockMessage.style.display = 'none';
     }
+    if (isPlaystation) form.querySelector('[name="category"]').value = 'Konsol';
 }
 </script>
 @endsection

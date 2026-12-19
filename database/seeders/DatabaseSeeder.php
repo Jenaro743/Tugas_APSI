@@ -4,47 +4,34 @@ use App\Models\{Product,User};
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 
-// Seeder demo: membuat akun admin, game, konsol, aksesoris, dan jasa awal.
+// Seeder awal: membuat akun admin, konsol, dan aksesoris.
 class DatabaseSeeder extends Seeder {
  public function run(): void {
-  User::updateOrCreate(['staff_id'=>'ADMIN001'],['name'=>'Administrator Rexel','email'=>'admin@rexel.local','password'=>Hash::make('RexelAdmin123!'),'role'=>'admin','active'=>true]);
-  $games=['PS3'=>["Grand Theft Auto V","The Last of Us","God of War III","God of War: Ascension","Uncharted: Drake's Fortune","Uncharted 2: Among Thieves","Uncharted 3: Drake's Deception","Red Dead Redemption","Red Dead Redemption: Undead Nightmare","Metal Gear Solid 4: Guns of the Patriots","Batman: Arkham City","Batman: Arkham Asylum","Batman: Arkham Origins","Resident Evil 5","Resident Evil 6","Resident Evil Revelations","Mortal Kombat","Tekken 6","Tekken Tag Tournament 2","Naruto Shippuden: Ultimate Ninja Storm 3","Naruto Shippuden: Ultimate Ninja Storm Revolution","PES 2018","FIFA 19","Need for Speed: Most Wanted","Gran Turismo 6"], 'PS4'=>["God of War (2018)","God of War Ragnarök","Marvel's Spider-Man","Marvel's Spider-Man: Miles Morales","The Last of Us Part II","Ghost of Tsushima","Red Dead Redemption 2","Grand Theft Auto V","Uncharted 4: A Thief's End","Uncharted: The Lost Legacy","Horizon Zero Dawn","Horizon Forbidden West","Days Gone","Bloodborne","Sekiro: Shadows Die Twice"]];
-  foreach($games as $platform=>$titles)foreach($titles as $name)Product::firstOrCreate(['name'=>$name,'platform'=>$platform],['category'=>str_contains($name,'FIFA')||str_contains($name,'PES')?'Sports':(str_contains($name,'Resident Evil')?'Horror':'Action'),'description'=>'Game '.$platform.' pilihan Rexel Games. Harga demo dapat disesuaikan melalui dashboard; stok tidak terbatas.','price'=>45000,'stock'=>2147483647]);
-  foreach([['name'=>'PlayStation 3','platform'=>'PS3','price'=>2500000],['name'=>'PlayStation 4','platform'=>'PS4','price'=>4800000]] as $console)Product::firstOrCreate(['name'=>$console['name'],'platform'=>$console['platform'],'category'=>'Konsol'],['description'=>'Konsol PlayStation untuk katalog stok Rexel Games.','price'=>$console['price'],'stock'=>6]);
+  User::updateOrCreate(['staff_id'=>'ADMIN001'],['name'=>'Administrator Rexel','email'=>'admin@gmail.com','password'=>Hash::make('12345678'),'role'=>'admin','active'=>true]);
+  $consoles=[
+   ['name'=>'PlayStation 3','platform'=>'PS3','price'=>1350000,'description'=>'Konsol permainan rumahan generasi ketiga dari Sony (varian awal/Fat) berdesain bodi besar mengilap yang menghadirkan pengalaman bermain game HD serta pemutar cakram Blu-ray.'],
+   ['name'=>'PlayStation 3 SLIM','platform'=>'PS3','price'=>1950000,'description'=>'Revisi desain konsol PS3 yang hadir dengan ukuran bodi lebih ramping, bobot lebih ringan, konsumsi daya listrik lebih hemat, dan sistem pendinginan lebih baik dibanding generasi awal.'],
+   ['name'=>'PlayStation 3 SUPER SLIM','platform'=>'PS3','price'=>2150000,'description'=>'Varian terakhir dalam lini PS3 dengan dimensi paling ringkas dan hemat daya, menggunakan mekanisme penutup kaset model geser manual (sliding door) di bagian atas mesin.'],
+   ['name'=>'PlayStation 4 FAT','platform'=>'PS4','price'=>2850000,'description'=>'Konsol permainan generasi keempat dari Sony (model perdana) yang menawarkan peningkatan grafis signifikan, dukungan penuh ekosistem PSN modern, serta performa bermain game generasi PS4.'],
+   ['name'=>'PlayStation 4 SLIM','platform'=>'PS4','price'=>3250000,'description'=>'Versi penyegaran dari konsol PS4 yang dirancang lebih tipis, lebih senyap, lebih efisien secara daya listrik, serta mendukung tampilan visual HDR untuk kualitas warna yang lebih tajam.'],
+  ];
+  foreach($consoles as $item)Product::updateOrCreate(['name'=>$item['name'],'platform'=>$item['platform']],['category'=>'Konsol','description'=>$item['description'],'price'=>$item['price'],'stock'=>3,'image'=>'images/products/'.strtolower($item['platform']).'.svg']);
   $accessories=[
-   ['name'=>'DualShock 4 Wireless Controller','category'=>'Stik / Controller','description'=>'Controller nirkabel untuk PS4 dengan ergonomi nyaman dan fitur getar.'],
-   ['name'=>'DualShock 3 Wireless Controller','category'=>'Stik / Controller','description'=>'Controller nirkabel untuk konsol PS3.'],
-   ['name'=>'Kabel HDMI PS3/PS4','category'=>'Kabel','description'=>'Kabel HDMI untuk koneksi konsol ke televisi atau monitor.'],
-   ['name'=>'Kabel USB Charging PS4','category'=>'Kabel','description'=>'Kabel data dan pengisian untuk controller DualShock 4.'],
-   ['name'=>'Headset Gaming PS4','category'=>'Headset','description'=>'Headset gaming kompatibel dengan PS4 untuk obrolan dan audio.'],
-   ['name'=>'Dock Charging DualShock','category'=>'Charger','description'=>'Dock pengisi daya untuk satu atau dua controller DualShock.'],
-   ['name'=>'Kotak Penyimpanan Game PS','category'=>'Storage','description'=>'Kotak penyimpanan game dan aksesoris PS.'],
+   ['name'=>'Kabel Power PS4','category'=>'Kabel','price'=>25000,'description'=>'Kabel penghantar arus listrik dari stopkontak ke unit konsol PS4 (umumnya tipe angka 8 / 2-pin untuk PS4 Fat & Slim) agar mesin dapat menyala dengan daya yang stabil.'],
+   ['name'=>'Kabel USB Charging PS4','category'=>'Kabel','price'=>30000,'description'=>'Kabel konektor Micro-USB ke USB-A yang berfungsi untuk mengisi ulang baterai stik DualShock 4 sekaligus melakukan sinkronisasi (pairing) pertama kali antara stik dan konsol.'],
+   ['name'=>'Kabel HDMI PS3/PS4','category'=>'Kabel','price'=>45000,'description'=>'Kabel transmisi digital yang mengalirkan sinyal gambar (video resolusi tinggi) dan suara (audio) dari konsol PS3 atau PS4 ke layar TV maupun monitor.'],
+   ['name'=>'Memory Card PS3','category'=>'Storage','price'=>65000,'description'=>'Perangkat penyimpanan eksternal/adaptor memori yang digunakan untuk menyimpan atau memindahkan data permainan (save data), profil, maupun file game klasik (PS1/PS2) ke konsol PS3.'],
+   ['name'=>'Kotak Penyimpanan Game PS','category'=>'Storage','price'=>85000,'description'=>'Wadah atau rak khusus (disc storage rack) untuk menyusun dan melindungi kaset fisik (Blu-ray Disc) game PlayStation agar tetap rapi serta terhindar dari goresan dan debu.'],
+   ['name'=>'Stik Wireless PS3','category'=>'Stik / Controller','price'=>110000,'description'=>'Perangkat pengendali (controller) nirkabel DualShock 3 berbasis Bluetooth yang memungkinkan pemain mengontrol permainan di PS3 tanpa kabel, dilengkapi fitur getar (vibration).'],
+   ['name'=>'Dock Charging DualShock','category'=>'Charger','price'=>125000,'description'=>'Dudukan pengisi daya khusus yang mampu mengisi baterai dua stik DualShock 4 secara bersamaan, biasanya dilengkapi lampu indikator status pengisian (mengisi/penuh).'],
+   ['name'=>'Cooling Fan PS4','category'=>'Pendingin','price'=>185000,'description'=>'Kipas pendingin tambahan yang dipasang pada bodi konsol PS4 untuk membantu mempercepat pembuangan udara panas sehingga mencegah mesin overheat saat digunakan bermain dalam durasi lama.'],
+   ['name'=>'Stik Wireless PS4','category'=>'Stik / Controller','price'=>225000,'description'=>'Perangkat pengendali nirkabel DualShock 4 yang dilengkapi fitur touchpad, light bar, sensor gerak, speaker mini internal, serta port audio 3,5 mm untuk headset.'],
+   ['name'=>'Headset Gaming PS4','category'=>'Headset','price'=>350000,'description'=>'Perangkat audio over-ear dengan mikrofon terintegrasi yang digunakan untuk mendengarkan efek suara permainan secara lebih imersif dan berkomunikasi suara dengan pemain lain secara daring.'],
   ];
-  foreach($accessories as $item)Product::firstOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>30000,'stock'=>5]);
-  $accessoriesExtended=[
-   ['name'=>'Analog / Karet Stik PS3','category'=>'Sparepart Stik','description'=>'Karet atau tutup analog pengganti untuk stik PS3 DualShock 3.'],
-   ['name'=>'Analog / Karet Stik PS4','category'=>'Sparepart Stik','description'=>'Karet atau tutup analog pengganti untuk stik PS4 DualShock 4.'],
-   ['name'=>'Analog 3D Stik PS3','category'=>'Sparepart Stik','description'=>'Module analog 3D pengganti untuk stik PS3.'],
-   ['name'=>'Analog 3D Stik PS4','category'=>'Sparepart Stik','description'=>'Module analog 3D pengganti untuk stik PS4.'],
-   ['name'=>'Thumb Grip Stik PS3/PS4','category'=>'Pelindung Stik','description'=>'Pelindung silikon pada analog stik PS3 dan PS4.'],
-   ['name'=>'Pelindung Silikon Controller PS4','category'=>'Pelindung','description'=>'Sarung silikon anti-selip untuk DualShock 4.'],
-   ['name'=>'Pelindung Silikon Controller PS3','category'=>'Pelindung','description'=>'Sarung silikon anti-selip untuk DualShock 3.'],
-   ['name'=>'Baterai Controller PS4','category'=>'Baterai','description'=>'Baterai pengganti untuk controller PS4.'],
-   ['name'=>'Baterai Controller PS3','category'=>'Baterai','description'=>'Baterai pengganti untuk controller PS3.'],
-   ['name'=>'Port Charging Controller PS4','category'=>'Sparepart Stik','description'=>'Port charging pengganti untuk DualShock 4.'],
-   ['name'=>'Tombol L1/R1 Stik PS4','category'=>'Sparepart Stik','description'=>'Komponen tombol bahu pengganti untuk controller PS4.'],
-   ['name'=>'Tombol X/O/Segitiga/Kotak Stik PS4','category'=>'Sparepart Stik','description'=>'Set karet atau tombol aksi untuk DualShock 4.'],
-   ['name'=>'Kabel Power PS4','category'=>'Kabel','description'=>'Kabel daya untuk konsol PS4.'],
-   ['name'=>'Memory Card PS3','category'=>'Storage','description'=>'Media penyimpanan data game untuk PS3.'],
-   ['name'=>'Cooling Fan PS4','category'=>'Pendingin','description'=>'Kipas pendingin tambahan untuk konsol PS4.'],
-  ];
-  foreach($accessoriesExtended as $item)Product::firstOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>30000,'stock'=>5]);
-  $services=[
-   ['name'=>'Jasa Benarkan PS3','category'=>'Repair Konsol','description'=>'Pemeriksaan dan perbaikan kerusakan umum konsol PS3.'],
-   ['name'=>'Jasa Benarkan PS4','category'=>'Repair Konsol','description'=>'Pemeriksaan dan perbaikan kerusakan umum konsol PS4.'],
-   ['name'=>'Jasa Benarkan Stik PS3','category'=>'Repair Stik','description'=>'Perbaikan stik PS3, termasuk drift, tombol, analog, dan port charging.'],
-   ['name'=>'Jasa Benarkan Stik PS4','category'=>'Repair Stik','description'=>'Perbaikan stik PS4, termasuk drift, tombol, analog, dan port charging.'],
-  ];
-  foreach($services as $item)Product::updateOrCreate(['name'=>$item['name'],'platform'=>'Jasa'],['category'=>$item['category'],'description'=>$item['description'],'price'=>0,'stock'=>2147483647]);
+  foreach($accessories as $item)Product::updateOrCreate(['name'=>$item['name'],'platform'=>'Aksesoris'],['category'=>$item['category'],'description'=>$item['description'],'price'=>$item['price'],'stock'=>3,'image'=>'images/products/accessory.svg']);
+  Product::where('platform','Aksesoris')->whereNotIn('name',array_column($accessories,'name'))->delete();
+  Product::whereIn('platform',['PS3','PS4'])->where('category','Konsol')->whereNotIn('name',array_column($consoles,'name'))->delete();
+   Product::where('platform','Jasa')->delete();
+   Product::whereIn('platform',['PS3','PS4'])->where('category','!=','Konsol')->delete();
  }
 }

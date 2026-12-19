@@ -22,9 +22,31 @@
         .form-control:focus,.form-select:focus{background:#0e1421;color:white}
         .table{--bs-table-color:#eef1f7;--bs-table-bg:#131a29;--bs-table-border-color:#263149}
         .badge-soft{background:#1d342d;color:#9cff57}
-        .product-img{height:170px;object-fit:cover;background:#1d2535}
+        .product-img{height:170px;object-fit:contain;background:#1d2535}
         .footer{color:#7e8ba2;border-top:1px solid #263149;padding:24px 0;margin-top:70px}
         .pill{border:1px solid #34415a;border-radius:100px;padding:8px 15px;color:#bac6d8}
+        img{max-width:100%}
+        .cart-item{flex-wrap:wrap}
+        .cart-item>div:first-child{min-width:0}
+        @media(max-width:767.98px){
+            body{overflow-x:hidden}
+            .hero{padding:42px 24px;border-radius:18px}
+            .hero .display-5{font-size:clamp(2rem,8vw,3rem)}
+            .navbar .container{flex-wrap:wrap;gap:10px}
+            .navbar-brand{font-size:1rem}
+            .nav-actions{width:100%;margin-left:0!important;justify-content:flex-start;flex-wrap:wrap}
+            .nav-actions .btn{min-height:40px}
+            main.container{padding-top:1rem!important}
+            .footer{gap:10px;flex-wrap:wrap;margin-top:40px}
+        }
+        @media(max-width:400px){
+            .hero{padding:32px 18px}
+            .nav-actions{gap:6px!important}
+            .nav-actions .btn{font-size:.75rem;padding:.35rem .5rem}
+            .cart-item{align-items:flex-start!important;gap:8px!important}
+            .cart-item>div:first-child{flex-basis:100%}
+            .cart-item form{margin-left:auto}
+        }
         .pagination .page-link{padding:.25rem .55rem;font-size:.875rem;background:#131a29;color:#bac6d8;border-color:#263149}
         .pagination .page-link:hover{background:#1d342d;color:#9cff57}
         .pagination .page-item.active .page-link{background:#9cff57;border-color:#9cff57;color:#101522}
@@ -42,7 +64,7 @@
     <nav class="navbar navbar-expand-lg border-bottom border-secondary-subtle">
         <div class="container py-2">
             <a class="navbar-brand" href="{{ route('home') }}">REXEL<span class="text-white"> GAMES</span></a>
-            <div class="ms-auto d-flex gap-2 align-items-center">
+            <div class="nav-actions ms-auto d-flex gap-2 align-items-center">
                 <a class="btn btn-sm btn-outline-light" href="{{ route('home') }}">Katalog</a>
                 @auth
                     @if(auth()->user()->role === 'customer')
